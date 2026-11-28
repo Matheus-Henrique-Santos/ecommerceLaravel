@@ -31,6 +31,7 @@
             <img src="{{ asset('img/navbar/person.svg') }}" alt="Minha conta">
             @auth
                 <span>{{ auth()->user()->name }}</span>
+                <a href="{{ route('orders.index') }}">Meus pedidos</a>
                 @can('access-admin')
                     <a href="{{ route('admin.dashboard') }}">Painel</a>
                 @endcan

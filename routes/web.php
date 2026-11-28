@@ -5,6 +5,7 @@ use App\Http\Controllers\Admin\ProductController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\RegisterController;
 use App\Http\Controllers\HomeController;
+use App\Http\Controllers\OrderController;
 use App\Http\Controllers\ShowProductController;
 use App\Models\Product;
 use Illuminate\Support\Facades\Route;
@@ -29,6 +30,14 @@ Route::middleware('guest')->group(function () {
 Route::post('/sair', [LoginController::class, 'destroy'])
     ->middleware('auth')
     ->name('logout');
+
+Route::middleware('auth')->group(function () {
+    Route::view('/checkout', 'site.checkout')->name('checkout');
+    Route::get('/pedidos', [OrderController::class, 'index'])->name('orders.index');
+    Route::get('/pedidos/{order}', [OrderController::class, 'show'])
+        ->can('view', 'order')
+        ->name('orders.show');
+});
 
 Route::middleware(['auth', 'can:access-admin'])
     ->prefix('admin')

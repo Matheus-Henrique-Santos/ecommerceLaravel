@@ -47,6 +47,11 @@
         <aside class="cart-summary">
             <h2>Resumo</h2>
             <p>Total <strong>{{ $total->format() }}</strong></p>
+            @if ($lines->contains(fn ($line) => $line->exceedsStock()))
+                <p class="form-error">Ajuste as quantidades acima do estoque para finalizar a compra.</p>
+            @else
+                <a class="admin-button checkout-button" href="{{ route('checkout') }}">Finalizar compra</a>
+            @endif
             <button type="button" class="cart-remove" wire:click="clear" wire:confirm="Esvaziar o carrinho?">Esvaziar carrinho</button>
         </aside>
     @endif

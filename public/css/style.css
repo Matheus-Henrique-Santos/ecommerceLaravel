@@ -434,3 +434,14 @@ footer .color-gray-text .footer-title {
 .cart-remove { border: 0; background: none; color: #b88e2f; font: inherit; cursor: pointer; padding: 0; text-decoration: underline; }
 .cart-empty { grid-column: 1 / -1; }
 @media (max-width: 768px) { .cart { grid-template-columns: 1fr; } .cart-table { display: block; overflow-x: auto; } }
+/* Checkout and orders */
+.checkout-customer { margin: 0; font-size: 14px; color: #666; }
+.checkout-alert { padding: 12px 16px; background: #fdecea; color: #b71c1c; border-radius: 4px; }
+.checkout-lines { list-style: none; margin: 0 0 16px; padding: 0; font-size: 14px; }
+.checkout-lines li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px solid #ead9c2; }
+.checkout-button { display: block; margin-bottom: 12px; text-align: center; }
+.order-status { padding: 2px 8px; border-radius: 999px; background: #f4f5f7; font-size: 12px; white-space: nowrap; }
+.order-status.is-pending { background: #fff8e1; color: #8d6e00; }
+.order-status.is-paid, .order-status.is-delivered { background: #e8f5e9; color: #1b5e20; }
+.order-status.is-shipped { background: #e3f2fd; color: #0d47a1; }
+.order-status.is-cancelled { background: #fdecea; color: #b71c1c; }

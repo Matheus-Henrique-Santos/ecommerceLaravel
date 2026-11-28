@@ -61,16 +61,17 @@ O CI roda em todo push e pull request para a `main`:
 
 ```
 app/Http/Controllers   controllers finos (single action quando possível)
-app/Enums              enums do domínio (ProductSort na query string, Role do usuário)
+app/Enums              enums do domínio (ProductSort na query string, Role do usuário, OrderStatus com transições)
 app/Http/Requests      validação e regras de entrada (login com rate limit, cadastro)
-app/Policies           autorização do back office (ProductPolicy)
+app/Policies           autorização (ProductPolicy no back office, OrderPolicy: cliente só vê os próprios pedidos)
 app/Cart               CartService, stores do carrinho (sessão e banco), CartLine e CartException
+app/Orders             casos de uso de pedido (PlaceOrder, CancelOrder), ShippingAddress e exceções de domínio
 app/ValueObjects       value objects imutáveis (Money: centavos, soma e formatação em BRL)
 app/Listeners          MergeGuestCart: junta o carrinho do visitante ao do cliente no login
-app/Livewire           componentes Livewire (Shop\ProductCatalog: vitrine; Cart: botão, contador e página do carrinho; Admin\Products: tabela e editor)
+app/Livewire           componentes Livewire (Shop\ProductCatalog: vitrine; Cart: botão, contador e página do carrinho; Checkout\CheckoutPage: endereço e confirmação; Admin\Products: tabela e editor)
 app/Livewire/Forms     Form Objects do Livewire (ProductForm: validação e persistência do produto)
 app/Support            conversões de entrada sem dependência de framework (PriceInput)
-app/Models             Category, Product, Cart e CartItem (+ concerns reutilizáveis em app/Models/Concerns)
+app/Models             Category, Product, Cart, CartItem, Order e OrderItem (+ concerns reutilizáveis em app/Models/Concerns)
 database/seeders       CatalogSeeder idempotente com dados de demonstração
 resources/views/site   layout e páginas públicas da loja (shop, página de produto)
 resources/views/auth   login e cadastro
@@ -151,6 +152,23 @@ tests/Unit             testes unitários e regras de arquitetura (Pest arch)
   duas vezes.
 - **Contador no header por evento:** `AddToCart` e a página do carrinho disparam `cart-updated`, e o
   `CartCounter` do layout se atualiza sem recarregar a página.
+- **Checkout transacional com lock de estoque:** `PlaceOrder` roda numa única transação: trava as
+  linhas dos produtos com `SELECT ... FOR UPDATE` (sempre em ordem de id, para dois checkouts com os
+  mesmos produtos esperarem um pelo outro em vez de entrar em deadlock), revalida disponibilidade e
+  estoque nas linhas travadas, baixa o estoque e grava `Order`/`OrderItem`. Qualquer falha desfaz tudo
+  (estoque, pedido e itens) e o carrinho continua intacto. A última unidade nunca é vendida duas vezes.
+- **Snapshot de preço no pedido:** cada `OrderItem` copia nome, SKU e preço unitário do momento da
+  compra; editar, desativar ou excluir o produto depois não altera pedidos antigos.
+- **Total confirmado pelo cliente:** a tela de checkout envia o total que o cliente viu; se o preço
+  mudou nesse intervalo, o pedido é recusado com aviso e o resumo é atualizado para nova confirmação,
+  em vez de cobrar um valor diferente em silêncio.
+- **Status como enum com transições explícitas:** `OrderStatus` define o fluxo (aguardando pagamento →
+  pago → enviado → entregue; cancelamento só antes do envio) e `Order::transitionTo()` lança
+  `InvalidOrderTransition` para qualquer salto inválido. `CancelOrder` trava o pedido antes de mudar o
+  status, então dois cancelamentos simultâneos não devolvem o estoque duas vezes.
+- **Número do pedido não sequencial:** URLs e telas usam `AAAAMMDD-XXXXXX` (route key `number`), sem
+  expor o id nem o volume de vendas; pedidos de outro cliente retornam 403 pela `OrderPolicy`, e o
+  usuário com pedidos não pode ser apagado (FK `restrict`), preservando o histórico.
 - **Regras de arquitetura como teste:** o Pest `arch()` impede `dd()`/`dump()` esquecidos e mantém a
   convenção dos controllers.
 
