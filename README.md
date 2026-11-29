@@ -44,6 +44,10 @@ cadastro de produtos em `/admin/produtos`) e `cliente@example.com`. Para dar ace
 php artisan user:promote email@exemplo.com
 ```
 
+Cupons de demonstração (aplicados na tela de checkout): `BEMVINDO10` (10%, um uso por cliente),
+`FRETE50` (R$ 50,00 em compras a partir de R$ 300,00) e `BLACKFRIDAY` (25%, até 100 usos, válido por
+um mês a partir do seed).
+
 Pagamentos usam o gateway `fake` (sem chamadas externas). Depois de finalizar uma compra, simule a
 resposta do gateway pelo endpoint real de webhook e processe a fila:
 
@@ -73,16 +77,17 @@ app/Enums              enums do domínio (ProductSort na query string, Role do u
 app/Http/Requests      validação e regras de entrada (login com rate limit, cadastro)
 app/Policies           autorização (ProductPolicy no back office, OrderPolicy: cliente só vê os próprios pedidos)
 app/Cart               CartService, stores do carrinho (sessão e banco), CartLine e CartException
+app/Coupons            CouponException (motivos de recusa do cupom, exibidos ao cliente)
 app/Orders             casos de uso de pedido (PlaceOrder, CancelOrder), ShippingAddress e exceções de domínio
 app/Payments           contrato PaymentGateway, driver FakePaymentGateway, StartPayment e HandlePaymentNotification
 app/Jobs               ProcessPaymentWebhook: aplica webhooks de pagamento fora da requisição, com retry
-app/ValueObjects       value objects imutáveis (Money: centavos, soma e formatação em BRL)
+app/ValueObjects       value objects imutáveis (Money: centavos, soma, subtração, percentual e formatação em BRL)
 app/Listeners          MergeGuestCart: junta o carrinho do visitante ao do cliente no login
 app/Livewire           componentes Livewire (Shop\ProductCatalog: vitrine; Cart: botão, contador e página do carrinho; Checkout\CheckoutPage: endereço e confirmação; Admin\Products: tabela e editor)
 app/Livewire/Forms     Form Objects do Livewire (ProductForm: validação e persistência do produto)
 app/Support            conversões de entrada sem dependência de framework (PriceInput)
-app/Models             Category, Product, Cart, CartItem, Order, OrderItem, Payment e PaymentWebhookEvent (+ concerns reutilizáveis em app/Models/Concerns)
-database/seeders       CatalogSeeder idempotente com dados de demonstração
+app/Models             Category, Product, Cart, CartItem, Order, OrderItem, Coupon, Payment e PaymentWebhookEvent (+ concerns reutilizáveis em app/Models/Concerns)
+database/seeders       CatalogSeeder e CouponSeeder idempotentes com dados de demonstração
 resources/views/site   layout e páginas públicas da loja (shop, página de produto)
 resources/views/auth   login e cadastro
 resources/views/admin  painel administrativo e páginas de produtos
@@ -199,6 +204,15 @@ tests/Unit             testes unitários e regras de arquitetura (Pest arch)
   devolve o estoque (via `CancelOrder`). Valor aprovado diferente do cobrado é rejeitado; evento
   atrasado para pagamento já finalizado é ignorado; aprovação de pedido já cancelado fica registrada
   como "refund required". Cada decisão é salva em `outcome`, deixando trilha de auditoria.
+- **Cupons validados duas vezes, contados uma:** ao aplicar o cupom no checkout o cliente recebe o
+  motivo da recusa na hora (inválido, fora da validade, limite de usos, valor mínimo, já usado), mas
+  a verificação que vale é a do `PlaceOrder`: o cupom é travado com `lockForUpdate` depois dos
+  produtos (mesma ordem do `CancelOrder`, evitando deadlock), revalidado contra o subtotal travado e
+  só então tem o uso contado, então `max_uses` não estoura com compras simultâneas. Se o cupom deixou
+  de valer entre a aplicação e a confirmação, ele é retirado e o cliente revisa o novo total.
+- **Desconto previsível:** percentual arredonda para baixo no centavo e valor fixo nunca passa do
+  subtotal (`Money` não aceita negativo). O pedido guarda `coupon_code` e `discount_cents` como
+  snapshot, e o cancelamento devolve o uso do cupom.
 - **Regras de arquitetura como teste:** o Pest `arch()` impede `dd()`/`dump()` esquecidos e mantém a
   convenção dos controllers.
 

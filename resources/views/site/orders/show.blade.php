@@ -45,6 +45,10 @@
         <aside class="cart-summary">
             <h2>Entrega</h2>
             <p>{{ $order->customer_name }}<br>{{ $order->shippingAddress()->format() }}</p>
+            @if ($order->discount_cents > 0)
+                <p>Subtotal {{ $order->subtotal()->format() }}</p>
+                <p>Desconto{{ $order->coupon_code ? " ({$order->coupon_code})" : '' }} − {{ $order->discount()->format() }}</p>
+            @endif
             <p>Total <strong>{{ $order->total()->format() }}</strong></p>
         </aside>
     </div>

@@ -73,6 +73,32 @@
                 </li>
             @endforeach
         </ul>
-        <p>Total <strong>{{ $total->format() }}</strong></p>
+
+        @if ($coupon)
+            <p class="checkout-coupon-applied">
+                Cupom <strong>{{ $coupon->code }}</strong> ({{ $coupon->describe() }})
+                <button type="button" wire:click="removeCoupon" class="link-button">Remover</button>
+            </p>
+        @else
+            <form wire:submit="applyCoupon" class="checkout-coupon" novalidate>
+                <label for="coupon-code">Cupom de desconto</label>
+                <div>
+                    <input id="coupon-code" type="text" wire:model="couponCode" autocomplete="off" maxlength="32">
+                    <button type="submit" wire:loading.attr="disabled">Aplicar</button>
+                </div>
+            </form>
+        @endif
+        @error('couponCode') <p class="form-error" role="alert">{{ $message }}</p> @enderror
+
+        <dl class="checkout-totals">
+            <dt>Subtotal</dt>
+            <dd>{{ $subtotal->format() }}</dd>
+            @unless ($discount->isZero())
+                <dt>Desconto</dt>
+                <dd>− {{ $discount->format() }}</dd>
+            @endunless
+            <dt>Total</dt>
+            <dd><strong>{{ $total->format() }}</strong></dd>
+        </dl>
     </aside>
 </section>
