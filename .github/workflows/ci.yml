@@ -27,6 +27,23 @@ jobs:
       - name: Check code style
         run: vendor/bin/pint --test
 
+  analyse:
+    name: Larastan (level 6)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          coverage: none
+
+      - name: Install dependencies
+        run: composer install --no-interaction --prefer-dist --no-progress
+
+      - name: Run static analysis
+        run: vendor/bin/phpstan analyse --memory-limit=1G --no-progress --error-format=github
+
   tests:
     name: Pest (PHP ${{ matrix.php }} + PostgreSQL)
     runs-on: ubuntu-latest
