@@ -26,6 +26,7 @@ class OrderFactory extends Factory
             'user_id' => User::factory(),
             'status' => OrderStatus::Pending,
             'subtotal_cents' => $total,
+            'discount_cents' => 0,
             'total_cents' => $total,
             'customer_name' => fake()->name(),
             'customer_email' => fake()->safeEmail(),

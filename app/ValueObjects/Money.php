@@ -42,6 +42,37 @@ final readonly class Money implements Stringable
         return new self($this->cents * $factor);
     }
 
+    /**
+     * @throws InvalidArgumentException when the result would be negative
+     */
+    public function subtract(self $other): self
+    {
+        return new self($this->cents - $other->cents);
+    }
+
+    /**
+     * Share of this amount, rounded down to the cent so a discount never
+     * exceeds the advertised percentage.
+     */
+    public function percentage(int $percent): self
+    {
+        if ($percent < 0 || $percent > 100) {
+            throw new InvalidArgumentException('Percentage must be between 0 and 100.');
+        }
+
+        return new self(intdiv($this->cents * $percent, 100));
+    }
+
+    public function min(self $other): self
+    {
+        return $this->cents <= $other->cents ? $this : $other;
+    }
+
+    public function isLessThan(self $other): bool
+    {
+        return $this->cents < $other->cents;
+    }
+
     public function equals(self $other): bool
     {
         return $this->cents === $other->cents;

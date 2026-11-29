@@ -8,7 +8,8 @@ use App\Models\Product;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Cancels an order and returns its units to stock.
+ * Cancels an order, returns its units to stock and gives the coupon use
+ * back, so a cancelled purchase does not count towards coupon limits.
  *
  * The order row is locked first, so two simultaneous cancellations cannot
  * both pass the status check and restock twice.
@@ -36,6 +37,8 @@ final class CancelOrder
                     ->whereKey($item->product_id)
                     ->increment('stock', $item->quantity);
             }
+
+            $locked->coupon?->releaseUse();
 
             return $locked;
         });

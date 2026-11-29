@@ -4,7 +4,9 @@ namespace App\Orders;
 
 use App\Cart\CartLine;
 use App\Cart\CartService;
+use App\Coupons\CouponException;
 use App\Enums\OrderStatus;
+use App\Models\Coupon;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\User;
@@ -20,18 +22,28 @@ use Illuminate\Support\Facades\DB;
  * locked rows, stock is decremented and the order is written with a snapshot
  * of each price. Two customers buying the last unit at the same time are
  * serialized by the lock, so stock can never go negative.
+ *
+ * A coupon, when given, is locked after the products (the same order
+ * CancelOrder uses) and re-validated against the locked subtotal, so its
+ * usage limit holds under concurrency too.
  */
 final class PlaceOrder
 {
     public function __construct(private readonly CartService $cart) {}
 
     /**
-     * When given, `$expectedTotal` is the total the customer confirmed; the
-     * order is refused if prices changed in the meantime.
+     * When given, `$expectedTotal` is the total (after discount) the customer
+     * confirmed; the order is refused if it changed in the meantime.
      *
      * @throws CheckoutException
+     * @throws CouponException
      */
-    public function handle(User $customer, ShippingAddress $address, ?Money $expectedTotal = null): Order
+    public function handle(
+        User $customer,
+        ShippingAddress $address,
+        ?Money $expectedTotal = null,
+        ?string $couponCode = null,
+    ): Order
     {
         /** @var Collection<int, CartLine> $lines */
         $lines = $this->cart->lines()->keyBy(fn (CartLine $line) => $line->product->id);
@@ -40,7 +52,7 @@ final class PlaceOrder
             throw CheckoutException::emptyCart();
         }
 
-        $order = DB::transaction(function () use ($customer, $address, $expectedTotal, $lines): Order {
+        $order = DB::transaction(function () use ($customer, $address, $expectedTotal, $couponCode, $lines): Order {
             $products = $this->lockProducts($lines->keys()->all());
 
             $items = $lines->map(function (CartLine $line) use ($products): array {
@@ -68,9 +80,21 @@ final class PlaceOrder
 
             $subtotal = Money::fromCents((int) $items->sum('attributes.subtotal_cents'));
 
-            if ($expectedTotal !== null && ! $expectedTotal->equals($subtotal)) {
+            $coupon = $couponCode === null ? null : $this->lockCoupon($couponCode);
+            $discount = Money::zero();
+
+            if ($coupon !== null) {
+                $coupon->ensureRedeemableBy($customer, $subtotal);
+                $discount = $coupon->discountFor($subtotal);
+            }
+
+            $total = $subtotal->subtract($discount);
+
+            if ($expectedTotal !== null && ! $expectedTotal->equals($total)) {
                 throw CheckoutException::totalChanged();
             }
+
+            $coupon?->registerUse();
 
             foreach ($items as $item) {
                 $item['product']->decrement('stock', $item['attributes']['quantity']);
@@ -81,8 +105,11 @@ final class PlaceOrder
                 'number' => Order::generateNumber(),
                 'user_id' => $customer->id,
                 'status' => OrderStatus::Pending,
+                'coupon_id' => $coupon?->id,
+                'coupon_code' => $coupon?->code,
                 'subtotal_cents' => $subtotal->cents,
-                'total_cents' => $subtotal->cents,
+                'discount_cents' => $discount->cents,
+                'total_cents' => $total->cents,
                 'customer_name' => $customer->name,
                 'customer_email' => $customer->email,
                 'placed_at' => now(),
@@ -97,6 +124,15 @@ final class PlaceOrder
         $this->cart->clear();
 
         return $order->load('items');
+    }
+
+    /**
+     * @throws CouponException
+     */
+    private function lockCoupon(string $code): Coupon
+    {
+        return Coupon::query()->activeCode($code)->lockForUpdate()->first()
+            ?? throw CouponException::notFound();
     }
 
     /**
