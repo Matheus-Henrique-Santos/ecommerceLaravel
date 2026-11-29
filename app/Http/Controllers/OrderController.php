@@ -26,6 +26,6 @@ class OrderController extends Controller
 
     public function show(Order $order): View
     {
-        return view('site.orders.show', ['order' => $order->load('items')]);
+        return view('site.orders.show', ['order' => $order->load(['items', 'payment'])]);
     }
 }

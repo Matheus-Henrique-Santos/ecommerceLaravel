@@ -44,6 +44,14 @@ cadastro de produtos em `/admin/produtos`) e `cliente@example.com`. Para dar ace
 php artisan user:promote email@exemplo.com
 ```
 
+Pagamentos usam o gateway `fake` (sem chamadas externas). Depois de finalizar uma compra, simule a
+resposta do gateway pelo endpoint real de webhook e processe a fila:
+
+```bash
+php artisan payments:simulate 20261129-A1B2C3            # aprova (use --refuse para recusar)
+php artisan queue:work --stop-when-empty
+```
+
 ## Testes e qualidade
 
 ```bash
@@ -66,19 +74,21 @@ app/Http/Requests      validação e regras de entrada (login com rate limit, ca
 app/Policies           autorização (ProductPolicy no back office, OrderPolicy: cliente só vê os próprios pedidos)
 app/Cart               CartService, stores do carrinho (sessão e banco), CartLine e CartException
 app/Orders             casos de uso de pedido (PlaceOrder, CancelOrder), ShippingAddress e exceções de domínio
+app/Payments           contrato PaymentGateway, driver FakePaymentGateway, StartPayment e HandlePaymentNotification
+app/Jobs               ProcessPaymentWebhook: aplica webhooks de pagamento fora da requisição, com retry
 app/ValueObjects       value objects imutáveis (Money: centavos, soma e formatação em BRL)
 app/Listeners          MergeGuestCart: junta o carrinho do visitante ao do cliente no login
 app/Livewire           componentes Livewire (Shop\ProductCatalog: vitrine; Cart: botão, contador e página do carrinho; Checkout\CheckoutPage: endereço e confirmação; Admin\Products: tabela e editor)
 app/Livewire/Forms     Form Objects do Livewire (ProductForm: validação e persistência do produto)
 app/Support            conversões de entrada sem dependência de framework (PriceInput)
-app/Models             Category, Product, Cart, CartItem, Order e OrderItem (+ concerns reutilizáveis em app/Models/Concerns)
+app/Models             Category, Product, Cart, CartItem, Order, OrderItem, Payment e PaymentWebhookEvent (+ concerns reutilizáveis em app/Models/Concerns)
 database/seeders       CatalogSeeder idempotente com dados de demonstração
 resources/views/site   layout e páginas públicas da loja (shop, página de produto)
 resources/views/auth   login e cadastro
 resources/views/admin  painel administrativo e páginas de produtos
 resources/views/livewire views dos componentes Livewire
 resources/views/errors página 404 no layout da loja
-routes/web.php         rotas públicas, de autenticação e o grupo /admin
+routes/web.php         rotas públicas, de autenticação, webhook de pagamento e o grupo /admin
 tests/Feature          testes HTTP, de domínio e de componentes Livewire
 tests/Unit             testes unitários e regras de arquitetura (Pest arch)
 ```
@@ -169,6 +179,26 @@ tests/Unit             testes unitários e regras de arquitetura (Pest arch)
 - **Número do pedido não sequencial:** URLs e telas usam `AAAAMMDD-XXXXXX` (route key `number`), sem
   expor o id nem o volume de vendas; pedidos de outro cliente retornam 403 pela `OrderPolicy`, e o
   usuário com pedidos não pode ser apagado (FK `restrict`), preservando o histórico.
+- **Pagamento atrás de um contrato:** `App\Payments\PaymentGateway` tem só três operações (`name`,
+  `createCharge`, `parseWebhook`) e é resolvido pelo container a partir de `config/payments.php`;
+  trocar de provedor é escrever um driver novo, sem tocar em pedido, controller ou job. O driver
+  `fake` cria cobranças localmente e segue o mesmo protocolo de um provedor real.
+- **Webhook autenticado por HMAC:** o corpo bruto é assinado com HMAC-SHA256 (`X-Signature:
+  sha256=...`) e comparado com `hash_equals` (tempo constante). Sem segredo configurado nenhum webhook
+  é aceito (fail closed); assinatura inválida responde 401 e payload desconhecido, 400. A rota fica
+  fora da verificação CSRF, já que a autenticação é a assinatura.
+- **Idempotência em duas camadas:** o endpoint grava o evento em `payment_webhook_events` com índice
+  único `(gateway, event_id)` via `createOrFirst`, então reentregas (inclusive simultâneas) respondem
+  202 sem enfileirar de novo. O job `ProcessPaymentWebhook` trava evento, pagamento e pedido na mesma
+  transação e marca `processed_at` no mesmo commit, então um retry da fila não aplica o evento duas
+  vezes.
+- **Resposta rápida, processamento na fila:** o provedor recebe 202 assim que o evento é gravado; a
+  mudança de status roda no job (5 tentativas com backoff), isolando o provedor de lentidão ou falha
+  temporária do banco.
+- **Regras de negócio do pagamento:** aprovação muda o pedido para pago; recusa cancela o pedido e
+  devolve o estoque (via `CancelOrder`). Valor aprovado diferente do cobrado é rejeitado; evento
+  atrasado para pagamento já finalizado é ignorado; aprovação de pedido já cancelado fica registrada
+  como "refund required". Cada decisão é salva em `outcome`, deixando trilha de auditoria.
 - **Regras de arquitetura como teste:** o Pest `arch()` impede `dd()`/`dump()` esquecidos e mantém a
   convenção dos controllers.
 

@@ -13,6 +13,12 @@
         Feito em {{ $order->placed_at->format('d/m/Y H:i') }} ·
         <span class="order-status is-{{ $order->status->value }}">{{ $order->status->label() }}</span>
     </p>
+    @if ($order->payment)
+        <p>
+            Pagamento: <span class="order-status is-{{ $order->payment->status->value }}">{{ $order->payment->status->label() }}</span>
+            <span class="product-sku">{{ $order->payment->reference }}</span>
+        </p>
+    @endif
 
     <div class="cart">
         <table class="cart-table">

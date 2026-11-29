@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Orders\CheckoutException;
 use App\Orders\PlaceOrder;
 use App\Orders\ShippingAddress;
+use App\Payments\StartPayment;
 use App\ValueObjects\Money;
 use Illuminate\Contracts\View\View;
 use Livewire\Attributes\Locked;
@@ -36,7 +37,7 @@ class CheckoutPage extends Component
         $this->expectedTotalCents = $cart->total()->cents;
     }
 
-    public function placeOrder(PlaceOrder $placeOrder, CartService $cart): void
+    public function placeOrder(PlaceOrder $placeOrder, StartPayment $startPayment, CartService $cart): void
     {
         $this->resetErrorBag('checkout');
 
@@ -54,6 +55,8 @@ class CheckoutPage extends Component
 
             return;
         }
+
+        $startPayment->handle($order);
 
         session()->flash('status', "Pedido {$order->number} recebido! Assim que o pagamento for confirmado, avisaremos por e-mail.");
 
