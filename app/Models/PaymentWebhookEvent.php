@@ -6,6 +6,7 @@ use App\Enums\PaymentStatus;
 use App\Payments\PaymentNotification;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Carbon;
 
 /**
  * Inbox of verified gateway notifications. The unique (gateway, event_id)
@@ -14,7 +15,7 @@ use Illuminate\Database\Eloquent\Model;
  *
  * @property PaymentStatus $status
  * @property array<string, mixed> $payload
- * @property \Illuminate\Support\Carbon|null $processed_at
+ * @property Carbon|null $processed_at
  */
 #[Fillable(['gateway', 'event_id', 'status', 'payment_reference', 'amount_cents', 'payload'])]
 class PaymentWebhookEvent extends Model

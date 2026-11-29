@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Carbon;
 
 /**
  * Orders are only created by App\Orders\PlaceOrder, so nothing is mass
@@ -19,7 +20,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * explicitly.
  *
  * @property OrderStatus $status
- * @property \Illuminate\Support\Carbon $placed_at
+ * @property Carbon $placed_at
  */
 class Order extends Model
 {
