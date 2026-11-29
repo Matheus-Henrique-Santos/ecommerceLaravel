@@ -12,5 +12,5 @@ Entregas pequenas e incrementais; cada item fecha com testes e CI verde.
 - [x] 8. Pagamento: contrato `PaymentGateway` + driver fake + webhook idempotente (HMAC) processado em fila
 - [x] 9. Cupons (percentual/fixo, validade, valor mínimo)
 - [x] 10. Eventos e notificações: `OrderPlaced` → e-mail em fila
-- [ ] 11. API REST v1 (Sanctum + API Resources + documentação OpenAPI)
+- [x] 11. API REST v1 (Sanctum + API Resources + documentação OpenAPI)
 - [ ] 12. Larastan nível 6+, Docker Compose e README final com arquitetura e screenshots

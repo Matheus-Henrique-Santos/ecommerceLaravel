@@ -16,6 +16,7 @@ O andamento está em [ROADMAP.md](ROADMAP.md).
 | Framework     | Laravel 13                         |
 | UI reativa    | Livewire + Blade                   |
 | Banco         | PostgreSQL 16 (SQLite em memória nos testes locais) |
+| API           | REST v1 com Laravel Sanctum (tokens Bearer) e OpenAPI 3.1 |
 | Testes        | Pest (feature, unit e arquitetura) |
 | Estilo        | Laravel Pint (preset `laravel`)    |
 | CI            | GitHub Actions                     |
@@ -60,6 +61,31 @@ Os e-mails do ciclo do pedido (confirmação, pagamento aprovado, cancelamento e
 admins) também saem pela fila. Com `MAIL_MAILER=log` (padrão do `.env.example`) eles ficam em
 `storage/logs/laravel.log`; para vê-los renderizados, aponte o SMTP para um Mailpit local.
 
+## API REST v1
+
+A loja expõe uma API JSON em `/api/v1`, documentada em [`docs/openapi.json`](docs/openapi.json)
+(OpenAPI 3.1; abra no [Swagger Editor](https://editor.swagger.io) ou importe no Insomnia/Postman).
+
+| Método | Rota                          | Autenticação | Descrição                                   |
+|--------|-------------------------------|--------------|---------------------------------------------|
+| POST   | `/api/v1/auth/tokens`         | —            | troca e-mail e senha por um token (30 dias) |
+| DELETE | `/api/v1/auth/tokens/current` | Bearer       | revoga o token usado na requisição          |
+| GET    | `/api/v1/me`                  | Bearer       | dados do dono do token                      |
+| GET    | `/api/v1/categories`          | —            | categorias ativas com contagem de produtos  |
+| GET    | `/api/v1/products`            | —            | busca, filtro, ordenação e paginação        |
+| GET    | `/api/v1/products/{slug}`     | —            | detalhe do produto                          |
+| GET    | `/api/v1/orders`              | Bearer       | pedidos do cliente (paginados)              |
+| GET    | `/api/v1/orders/{number}`     | Bearer       | pedido com itens, endereço e pagamento      |
+
+```bash
+TOKEN=$(curl -s -X POST localhost:8000/api/v1/auth/tokens \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"cliente@example.com","password":"password","device_name":"terminal"}' | jq -r .token)
+
+curl -s 'localhost:8000/api/v1/products?search=cadeira&sort=menor-preco&per_page=5' | jq '.data[].price'
+curl -s localhost:8000/api/v1/orders -H "Authorization: Bearer $TOKEN" | jq '.data[].status'
+```
+
 ## Testes e qualidade
 
 ```bash
@@ -78,7 +104,10 @@ O CI roda em todo push e pull request para a `main`:
 ```
 app/Http/Controllers   controllers finos (single action quando possível)
 app/Enums              enums do domínio (ProductSort na query string, Role do usuário, OrderStatus com transições)
-app/Http/Requests      validação e regras de entrada (login com rate limit, cadastro)
+app/Http/Requests      validação e regras de entrada (login com rate limit, cadastro, emissão de token e filtros da API)
+app/Http/Controllers/Api/V1  controllers da API REST v1 (tokens, perfil, catálogo e pedidos)
+app/Http/Resources/Api/V1    API Resources: contrato JSON da API, separado dos models
+app/Http/Middleware    ForceJsonResponse: a API responde JSON mesmo sem cabeçalho Accept
 app/Policies           autorização (ProductPolicy no back office, OrderPolicy: cliente só vê os próprios pedidos)
 app/Cart               CartService, stores do carrinho (sessão e banco), CartLine e CartException
 app/Coupons            CouponException (motivos de recusa do cupom, exibidos ao cliente)
@@ -101,6 +130,8 @@ resources/views/livewire views dos componentes Livewire
 resources/views/errors página 404 no layout da loja
 resources/views/mail   templates Markdown dos e-mails, com resumo do pedido compartilhado
 routes/web.php         rotas públicas, de autenticação, webhook de pagamento e o grupo /admin
+routes/api.php         API REST v1 (prefixo /api/v1)
+docs/openapi.json      especificação OpenAPI 3.1 da API, verificada por teste contra as rotas
 tests/Feature          testes HTTP, de domínio e de componentes Livewire
 tests/Unit             testes unitários e regras de arquitetura (Pest arch)
 ```
@@ -230,6 +261,23 @@ tests/Unit             testes unitários e regras de arquitetura (Pest arch)
   têm 3 tentativas com backoff, então checkout e webhook não esperam o SMTP. Como o webhook já é
   idempotente, um evento repetido do gateway não gera um segundo "pagamento confirmado"; o
   cancelamento por recusa explica ao cliente que o pagamento não foi aprovado.
+- **API versionada na URL e contrato explícito:** tudo fica sob `/api/v1`, e o JSON é montado por
+  API Resources, nunca por `toArray()` do model; assim colunas novas não vazam e o id interno do
+  pedido não aparece (o identificador público é o `number`). Valores monetários vão como
+  `{cents, formatted}`: centavos exatos para quem calcula e o texto em BRL para quem só exibe.
+- **Tokens por dispositivo com Sanctum:** cada login na API gera um token próprio, com validade de 30
+  dias, e o logout revoga só o token usado. A emissão tem o mesmo limite de tentativas do login web
+  (5 por e-mail+IP), e o grupo `api` tem rate limit de 60 req/min por token ou IP.
+- **Mesmas regras da vitrine, validação mais estrita:** o catálogo da API reaproveita os scopes
+  `active()`, `search()` e `sortedBy()`, então produto escondido no site também some da API. Ao
+  contrário da vitrine, que cai no padrão diante de uma URL adulterada, a API responde 422 para
+  parâmetro inválido (`sort` fora do enum, `per_page` acima de 50), expondo bugs do cliente cedo.
+- **404 em vez de 403 para pedido alheio:** a busca do pedido é sempre escopada ao dono do token,
+  então a API não confirma a existência de pedidos de outros clientes (nem para admins, que usam o
+  painel para isso).
+- **Documentação que não envelhece:** um teste compara as rotas registradas em `api/v1` com os paths
+  do `docs/openapi.json`, confere que toda rota protegida declara `security` e que todo `$ref`
+  resolve. Rota nova sem documentação quebra o CI.
 - **Regras de arquitetura como teste:** o Pest `arch()` impede `dd()`/`dump()` esquecidos e mantém a
   convenção dos controllers.
 
