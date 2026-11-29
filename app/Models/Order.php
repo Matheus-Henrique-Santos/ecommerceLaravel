@@ -12,11 +12,15 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Carbon;
 
 /**
  * Orders are only created by App\Orders\PlaceOrder, so nothing is mass
  * assignable: status, totals and the customer snapshot are always set
  * explicitly.
+ *
+ * @property OrderStatus $status
+ * @property Carbon $placed_at
  */
 class Order extends Model
 {

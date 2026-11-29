@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
 
 /**
  * Discount code redeemed at checkout.
@@ -20,6 +21,10 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * Eligibility (window, usage limits, minimum subtotal) and the discount
  * amount live here; App\Orders\PlaceOrder applies them while holding a row
  * lock, so concurrent checkouts cannot exceed `max_uses`.
+ *
+ * @property CouponType $type
+ * @property Carbon|null $starts_at
+ * @property Carbon|null $expires_at
  */
 class Coupon extends Model
 {

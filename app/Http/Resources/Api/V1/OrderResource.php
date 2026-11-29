@@ -27,7 +27,7 @@ class OrderResource extends JsonResource
                 'value' => $this->status->value,
                 'label' => $this->status->label(),
             ],
-            'placed_at' => $this->placed_at?->toIso8601String(),
+            'placed_at' => $this->placed_at->toIso8601String(),
             'coupon_code' => $this->coupon_code,
             'subtotal' => $this->subtotal()->toArray(),
             'discount' => $this->discount()->toArray(),
