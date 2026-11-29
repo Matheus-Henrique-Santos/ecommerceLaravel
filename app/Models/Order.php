@@ -42,6 +42,14 @@ class Order extends Model
     }
 
     /**
+     * @return BelongsTo<Coupon, $this>
+     */
+    public function coupon(): BelongsTo
+    {
+        return $this->belongsTo(Coupon::class);
+    }
+
+    /**
      * @return HasMany<OrderItem, $this>
      */
     public function items(): HasMany
@@ -72,6 +80,11 @@ class Order extends Model
     public function subtotal(): Money
     {
         return Money::fromCents($this->subtotal_cents);
+    }
+
+    public function discount(): Money
+    {
+        return Money::fromCents($this->discount_cents);
     }
 
     public function total(): Money
@@ -115,6 +128,7 @@ class Order extends Model
         return [
             'status' => OrderStatus::class,
             'subtotal_cents' => 'integer',
+            'discount_cents' => 'integer',
             'total_cents' => 'integer',
             'placed_at' => 'datetime',
         ];

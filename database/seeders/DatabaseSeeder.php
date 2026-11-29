@@ -17,7 +17,7 @@ class DatabaseSeeder extends Seeder
         $this->seedUser(User::factory()->admin(), 'Admin', 'admin@example.com');
         $this->seedUser(User::factory(), 'Cliente', 'cliente@example.com');
 
-        $this->call(CatalogSeeder::class);
+        $this->call([CatalogSeeder::class, CouponSeeder::class]);
     }
 
     private function seedUser(UserFactory $factory, string $name, string $email): void

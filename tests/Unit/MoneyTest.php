@@ -41,3 +41,34 @@ it('rejects negative amounts', function () {
 it('rejects negative factors', function () {
     Money::fromCents(100)->multiply(-2);
 })->throws(InvalidArgumentException::class);
+
+it('subtracts amounts and refuses to go below zero', function () {
+    expect(Money::fromCents(5_000)->subtract(Money::fromCents(1_250))->cents)->toBe(3_750)
+        ->and(Money::fromCents(500)->subtract(Money::fromCents(500))->isZero())->toBeTrue();
+
+    Money::fromCents(100)->subtract(Money::fromCents(101));
+})->throws(InvalidArgumentException::class);
+
+it('takes a percentage rounding down to the cent', function (int $cents, int $percent, int $expected) {
+    expect(Money::fromCents($cents)->percentage($percent)->cents)->toBe($expected);
+})->with([
+    'exact' => [10_000, 10, 1_000],
+    'rounds down' => [999, 15, 149],
+    'zero percent' => [5_000, 0, 0],
+    'whole amount' => [5_000, 100, 5_000],
+]);
+
+it('rejects percentages outside 0..100', function (int $percent) {
+    Money::fromCents(1_000)->percentage($percent);
+})->with([-1, 101])->throws(InvalidArgumentException::class);
+
+it('compares amounts', function () {
+    $small = Money::fromCents(100);
+    $large = Money::fromCents(200);
+
+    expect($small->isLessThan($large))->toBeTrue()
+        ->and($large->isLessThan($small))->toBeFalse()
+        ->and($small->isLessThan($small))->toBeFalse()
+        ->and($large->min($small))->toBe($small)
+        ->and($small->min($large))->toBe($small);
+});
