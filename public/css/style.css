@@ -445,3 +445,13 @@ footer .color-gray-text .footer-title {
 .order-status.is-paid, .order-status.is-delivered { background: #e8f5e9; color: #1b5e20; }
 .order-status.is-shipped { background: #e3f2fd; color: #0d47a1; }
 .order-status.is-cancelled { background: #fdecea; color: #b71c1c; }
+
+/* Checkout coupon */
+.checkout-coupon { margin: 16px 0 8px; }
+.checkout-coupon label { display: block; margin-bottom: 6px; font-size: 14px; }
+.checkout-coupon div { display: flex; gap: 8px; }
+.checkout-coupon input { flex: 1; min-width: 0; padding: 8px; text-transform: uppercase; }
+.checkout-coupon-applied { margin: 16px 0 8px; font-size: 14px; }
+.link-button { background: none; border: 0; padding: 0; color: #088178; text-decoration: underline; cursor: pointer; }
+.checkout-totals { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; margin: 16px 0 0; }
+.checkout-totals dd { margin: 0; text-align: right; }

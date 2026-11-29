@@ -10,7 +10,7 @@ Entregas pequenas e incrementais; cada item fecha com testes e CI verde.
 - [x] 6. Carrinho: `CartService` (sessão para visitante, banco para logado, merge no login) e value object `Money`
 - [x] 7. Checkout: `Order`/`OrderItem` em transação, snapshot de preço, lock de estoque, status como enum
 - [x] 8. Pagamento: contrato `PaymentGateway` + driver fake + webhook idempotente (HMAC) processado em fila
-- [ ] 9. Cupons (percentual/fixo, validade, valor mínimo)
+- [x] 9. Cupons (percentual/fixo, validade, valor mínimo)
 - [ ] 10. Eventos e notificações: `OrderPlaced` → e-mail em fila
 - [ ] 11. API REST v1 (Sanctum + API Resources + documentação OpenAPI)
 - [ ] 12. Larastan nível 6+, Docker Compose e README final com arquitetura e screenshots
