@@ -72,3 +72,10 @@ it('compares amounts', function () {
         ->and($large->min($small))->toBe($small)
         ->and($small->min($large))->toBe($small);
 });
+
+it('serializes to cents and formatted value for the API', function () {
+    $money = Money::fromCents(129_990);
+
+    expect($money->toArray())->toBe(['cents' => 129_990, 'formatted' => 'R$ 1.299,90'])
+        ->and(json_encode($money))->toBe('{"cents":129990,"formatted":"R$ 1.299,90"}');
+});

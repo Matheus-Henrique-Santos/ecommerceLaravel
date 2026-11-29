@@ -3,13 +3,14 @@
 namespace App\ValueObjects;
 
 use InvalidArgumentException;
+use JsonSerializable;
 use Stringable;
 
 /**
  * Immutable amount of Brazilian Real stored in cents, so arithmetic never
  * goes through floats.
  */
-final readonly class Money implements Stringable
+final readonly class Money implements JsonSerializable, Stringable
 {
     private function __construct(public int $cents)
     {
@@ -89,6 +90,25 @@ final readonly class Money implements Stringable
     public function format(): string
     {
         return 'R$ '.number_format($this->cents / 100, 2, ',', '.');
+    }
+
+    /**
+     * Shape used by the API: the exact amount for clients that compute, and
+     * the formatted one for clients that only display.
+     *
+     * @return array{cents: int, formatted: string}
+     */
+    public function toArray(): array
+    {
+        return ['cents' => $this->cents, 'formatted' => $this->format()];
+    }
+
+    /**
+     * @return array{cents: int, formatted: string}
+     */
+    public function jsonSerialize(): array
+    {
+        return $this->toArray();
     }
 
     public function __toString(): string
