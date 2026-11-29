@@ -3,9 +3,13 @@
 namespace App\Providers;
 
 use App\Models\User;
+use App\Payments\FakePaymentGateway;
+use App\Payments\PaymentGateway;
+use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
+use InvalidArgumentException;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -14,7 +18,15 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $this->app->singleton(PaymentGateway::class, function (Application $app): PaymentGateway {
+            $config = $app->make('config');
+            $driver = (string) $config->get('payments.default');
+
+            return match ($driver) {
+                'fake' => new FakePaymentGateway((string) $config->get('payments.gateways.fake.webhook_secret')),
+                default => throw new InvalidArgumentException("Unsupported payment gateway [{$driver}]."),
+            };
+        });
     }
 
     /**

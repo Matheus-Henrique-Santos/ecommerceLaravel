@@ -6,6 +6,7 @@ use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\RegisterController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\OrderController;
+use App\Http\Controllers\PaymentWebhookController;
 use App\Http\Controllers\ShowProductController;
 use App\Models\Product;
 use Illuminate\Support\Facades\Route;
@@ -17,6 +18,8 @@ Route::get('/produto/{slug}', ShowProductController::class)->name('site.product'
 Route::view('/sobre-nos', 'site.sobre-nos')->name('site.sobre-nos');
 Route::view('/contato', 'site.contato')->name('site.contato');
 Route::view('/cart', 'site.cart')->name('site.cart');
+
+Route::post('/webhooks/pagamentos', PaymentWebhookController::class)->name('payments.webhook');
 
 Route::middleware('guest')->group(function () {
     Route::get('/entrar', [LoginController::class, 'create'])->name('login');

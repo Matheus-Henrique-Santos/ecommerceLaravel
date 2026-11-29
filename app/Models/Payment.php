@@ -1,0 +1,53 @@
+<?php
+
+namespace App\Models;
+
+use App\Enums\PaymentStatus;
+use App\ValueObjects\Money;
+use Database\Factories\PaymentFactory;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+/**
+ * A charge created on a payment gateway for an order. Its status only
+ * changes through verified webhooks (App\Payments\HandlePaymentNotification),
+ * so nothing is mass assignable.
+ */
+class Payment extends Model
+{
+    /** @use HasFactory<PaymentFactory> */
+    use HasFactory;
+
+    /**
+     * @var list<string>
+     */
+    protected $guarded = ['*'];
+
+    /**
+     * @return BelongsTo<Order, $this>
+     */
+    public function order(): BelongsTo
+    {
+        return $this->belongsTo(Order::class);
+    }
+
+    public function amount(): Money
+    {
+        return Money::fromCents($this->amount_cents);
+    }
+
+    /**
+     * Get the attributes that should be cast.
+     *
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'status' => PaymentStatus::class,
+            'amount_cents' => 'integer',
+            'paid_at' => 'datetime',
+        ];
+    }
+}
