@@ -6,7 +6,52 @@ Loja virtual construída com Laravel e Livewire, pensada como um projeto de refe
 domínio de e-commerce completo (catálogo, carrinho, checkout, pagamento, cupons e API),
 com arquitetura simples de manter, testes automatizados e pipeline de CI.
 
-O andamento está em [ROADMAP.md](ROADMAP.md).
+Todas as 12 entregas do [ROADMAP.md](ROADMAP.md) estão concluídas.
+
+**Destaques:** checkout transacional com lock pessimista de estoque e de cupom, webhooks de pagamento
+autenticados por HMAC e idempotentes, eventos de domínio entregues só após o commit, API REST versionada
+com contrato OpenAPI verificado por teste, ~370 testes Pest rodando contra PostgreSQL, Larastan nível 6
+e ambiente Docker Compose validado no CI.
+
+## Arquitetura
+
+```mermaid
+flowchart LR
+    subgraph Entrada
+        W[Livewire / Blade<br>vitrine, carrinho, checkout, admin]
+        A[API REST v1<br>Sanctum + API Resources]
+        H[Webhook de pagamento<br>HMAC]
+    end
+    subgraph Domínio
+        C[CartService]
+        P[PlaceOrder / CancelOrder]
+        G[PaymentGateway<br>driver fake]
+        N[HandlePaymentNotification]
+    end
+    subgraph Assíncrono
+        Q[(fila database)]
+        J[ProcessPaymentWebhook]
+        E[Eventos OrderPlaced/Paid/Cancelled<br>→ e-mails em fila]
+    end
+    DB[(PostgreSQL)]
+
+    W --> C --> P
+    A --> P
+    P --> G
+    H --> Q --> J --> N --> P
+    P -. after commit .-> E --> Q
+    P --> DB
+    N --> DB
+```
+
+- **Controllers e componentes finos:** HTTP, Livewire e API só validam entrada e chamam casos de uso
+  (`PlaceOrder`, `CancelOrder`, `StartPayment`, `HandlePaymentNotification`, `CartService`), que
+  concentram regras e transações. A mesma regra vale para a tela, a API e o webhook.
+- **Fronteiras explícitas:** gateway de pagamento atrás de um contrato, stores de carrinho
+  intercambiáveis, e-mails disparados por eventos de domínio (os casos de uso não conhecem e-mail).
+- **Consistência primeiro:** dinheiro em centavos com value object imutável, locks em ordem fixa
+  para evitar deadlock, snapshots no pedido, idempotência por índice único e efeitos colaterais só
+  depois do commit.
 
 ## Stack
 
@@ -19,9 +64,36 @@ O andamento está em [ROADMAP.md](ROADMAP.md).
 | API           | REST v1 com Laravel Sanctum (tokens Bearer) e OpenAPI 3.1 |
 | Testes        | Pest (feature, unit e arquitetura) |
 | Estilo        | Laravel Pint (preset `laravel`)    |
+| Análise estática | Larastan (PHPStan) nível 6      |
+| Ambiente      | Docker Compose (app, fila, PostgreSQL, Mailpit) |
 | CI            | GitHub Actions                     |
 
-## Como rodar localmente
+## Como rodar com Docker (recomendado)
+
+Pré-requisito: Docker com o plugin Compose.
+
+```bash
+git clone https://github.com/Matheus-Henrique-Santos/ecommerceLaravel.git
+cd ecommerceLaravel
+docker compose up -d --build
+```
+
+| Serviço    | Endereço / função                                                        |
+|------------|--------------------------------------------------------------------------|
+| `app`      | loja em `http://localhost:8000`; roda migrations e seed na subida        |
+| `queue`    | `queue:work` processando webhooks e e-mails; só sobe com o app saudável  |
+| `postgres` | PostgreSQL 16 com volume persistente                                     |
+| `mailpit`  | caixa de e-mails em `http://localhost:8025` (confirmação, pagamento…)    |
+
+```bash
+docker compose exec app php artisan payments:simulate <numero-do-pedido>   # aprova o pagamento
+docker compose down -v                                                     # remove tudo, inclusive dados
+```
+
+As portas podem ser trocadas com `APP_PORT`, `DB_FORWARD_PORT` e `MAILPIT_PORT`. A `APP_KEY` é gerada
+na primeira subida e guardada no volume compartilhado, para app e worker usarem a mesma chave.
+
+## Como rodar sem Docker
 
 Pré-requisitos: PHP 8.3+ com `pdo_pgsql`, Composer, Node 20+ e um PostgreSQL acessível.
 
@@ -92,12 +164,16 @@ curl -s localhost:8000/api/v1/orders -H "Authorization: Bearer $TOKEN" | jq '.da
 php artisan test        # suíte Pest (usa SQLite em memória por padrão)
 composer lint           # aplica o Pint
 composer lint:check     # só verifica o estilo, como no CI
+composer analyse        # Larastan nível 6
 ```
 
 O CI roda em todo push e pull request para a `main`:
 
 - **Pint** em modo `--test` (falha se houver arquivo fora do padrão);
-- **Pest** contra um PostgreSQL 16 real, em PHP 8.3 e 8.4, após rodar as migrations.
+- **Larastan** nível 6 em `app/`, `config/`, `database/` e `routes/`, sem baseline;
+- **Pest** contra um PostgreSQL 16 real, em PHP 8.3 e 8.4, após rodar as migrations;
+- **Docker Compose**: sobe a stack inteira, espera os healthchecks e faz smoke test da loja, da API,
+  do Mailpit e da fila — o ambiente documentado acima não apodrece.
 
 ## Estrutura
 
@@ -131,6 +207,9 @@ resources/views/errors página 404 no layout da loja
 resources/views/mail   templates Markdown dos e-mails, com resumo do pedido compartilhado
 routes/web.php         rotas públicas, de autenticação, webhook de pagamento e o grupo /admin
 routes/api.php         API REST v1 (prefixo /api/v1)
+Dockerfile, compose.yaml  imagem PHP 8.3 e stack local (app, fila, PostgreSQL, Mailpit)
+docker/entrypoint.sh   chave da aplicação, migrations e seed na subida do container
+phpstan.neon           configuração do Larastan (nível 6)
 docs/openapi.json      especificação OpenAPI 3.1 da API, verificada por teste contra as rotas
 tests/Feature          testes HTTP, de domínio e de componentes Livewire
 tests/Unit             testes unitários e regras de arquitetura (Pest arch)
@@ -278,6 +357,14 @@ tests/Unit             testes unitários e regras de arquitetura (Pest arch)
 - **Documentação que não envelhece:** um teste compara as rotas registradas em `api/v1` com os paths
   do `docs/openapi.json`, confere que toda rota protegida declara `security` e que todo `$ref`
   resolve. Rota nova sem documentação quebra o CI.
+- **Larastan nível 6 sem baseline:** os achados foram corrigidos, não ignorados. Os models declaram
+  em `@property` os atributos com cast (enums e datas), o que tornou visíveis comparações de enum que
+  o analisador antes via como string; accessors têm genéricos (`Attribute<string, never>`). A análise
+  também expôs a home com produtos fixos no código, que passou a listar as novidades reais do catálogo.
+- **Docker para desenvolvimento, testado no CI:** uma única imagem serve app e worker; o worker
+  depende do healthcheck do app (`/up`), que só fica verde depois das migrations, evitando a corrida
+  em que a fila procura a tabela `jobs` antes de ela existir. Configuração vem de variáveis de
+  ambiente, sem `.env` dentro da imagem.
 - **Regras de arquitetura como teste:** o Pest `arch()` impede `dd()`/`dump()` esquecidos e mantém a
   convenção dos controllers.
 
