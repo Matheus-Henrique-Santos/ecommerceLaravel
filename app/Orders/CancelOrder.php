@@ -3,6 +3,7 @@
 namespace App\Orders;
 
 use App\Enums\OrderStatus;
+use App\Events\OrderCancelled;
 use App\Models\Order;
 use App\Models\Product;
 use Illuminate\Support\Facades\DB;
@@ -39,6 +40,8 @@ final class CancelOrder
             }
 
             $locked->coupon?->releaseUse();
+
+            OrderCancelled::dispatch($locked);
 
             return $locked;
         });

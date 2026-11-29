@@ -56,6 +56,10 @@ php artisan payments:simulate 20261129-A1B2C3            # aprova (use --refuse 
 php artisan queue:work --stop-when-empty
 ```
 
+Os e-mails do ciclo do pedido (confirmação, pagamento aprovado, cancelamento e alerta para os
+admins) também saem pela fila. Com `MAIL_MAILER=log` (padrão do `.env.example`) eles ficam em
+`storage/logs/laravel.log`; para vê-los renderizados, aponte o SMTP para um Mailpit local.
+
 ## Testes e qualidade
 
 ```bash
@@ -82,7 +86,9 @@ app/Orders             casos de uso de pedido (PlaceOrder, CancelOrder), Shippin
 app/Payments           contrato PaymentGateway, driver FakePaymentGateway, StartPayment e HandlePaymentNotification
 app/Jobs               ProcessPaymentWebhook: aplica webhooks de pagamento fora da requisição, com retry
 app/ValueObjects       value objects imutáveis (Money: centavos, soma, subtração, percentual e formatação em BRL)
-app/Listeners          MergeGuestCart: junta o carrinho do visitante ao do cliente no login
+app/Events             eventos de domínio do pedido (OrderPlaced, OrderPaid, OrderCancelled), entregues só após o commit
+app/Listeners          MergeGuestCart (carrinho do visitante no login) e SendOrderNotifications (eventos → e-mails)
+app/Notifications      e-mails do pedido em fila (confirmação, pagamento, cancelamento, alerta para admins)
 app/Livewire           componentes Livewire (Shop\ProductCatalog: vitrine; Cart: botão, contador e página do carrinho; Checkout\CheckoutPage: endereço e confirmação; Admin\Products: tabela e editor)
 app/Livewire/Forms     Form Objects do Livewire (ProductForm: validação e persistência do produto)
 app/Support            conversões de entrada sem dependência de framework (PriceInput)
@@ -93,6 +99,7 @@ resources/views/auth   login e cadastro
 resources/views/admin  painel administrativo e páginas de produtos
 resources/views/livewire views dos componentes Livewire
 resources/views/errors página 404 no layout da loja
+resources/views/mail   templates Markdown dos e-mails, com resumo do pedido compartilhado
 routes/web.php         rotas públicas, de autenticação, webhook de pagamento e o grupo /admin
 tests/Feature          testes HTTP, de domínio e de componentes Livewire
 tests/Unit             testes unitários e regras de arquitetura (Pest arch)
@@ -213,6 +220,16 @@ tests/Unit             testes unitários e regras de arquitetura (Pest arch)
 - **Desconto previsível:** percentual arredonda para baixo no centavo e valor fixo nunca passa do
   subtotal (`Money` não aceita negativo). O pedido guarda `coupon_code` e `discount_cents` como
   snapshot, e o cancelamento devolve o uso do cupom.
+- **Eventos de domínio só depois do commit:** `PlaceOrder`, `CancelOrder` e o tratamento do webhook
+  disparam `OrderPlaced`, `OrderPaid` e `OrderCancelled` de dentro da transação, mas os eventos
+  implementam `ShouldDispatchAfterCommit`: se algo falhar e a transação voltar, nenhum e-mail sai
+  sobre um pedido que não existe. Os casos de uso não conhecem e-mail; um único listener
+  (`SendOrderNotifications`) traduz eventos em notificações, então novos canais ou integrações
+  entram sem tocar no checkout.
+- **E-mail nunca na requisição:** as notificações implementam `ShouldQueue`, usam `afterCommit()` e
+  têm 3 tentativas com backoff, então checkout e webhook não esperam o SMTP. Como o webhook já é
+  idempotente, um evento repetido do gateway não gera um segundo "pagamento confirmado"; o
+  cancelamento por recusa explica ao cliente que o pagamento não foi aprovado.
 - **Regras de arquitetura como teste:** o Pest `arch()` impede `dd()`/`dump()` esquecidos e mantém a
   convenção dos controllers.
 

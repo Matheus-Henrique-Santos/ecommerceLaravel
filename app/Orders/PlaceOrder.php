@@ -6,6 +6,7 @@ use App\Cart\CartLine;
 use App\Cart\CartService;
 use App\Coupons\CouponException;
 use App\Enums\OrderStatus;
+use App\Events\OrderPlaced;
 use App\Models\Coupon;
 use App\Models\Order;
 use App\Models\Product;
@@ -26,6 +27,9 @@ use Illuminate\Support\Facades\DB;
  * A coupon, when given, is locked after the products (the same order
  * CancelOrder uses) and re-validated against the locked subtotal, so its
  * usage limit holds under concurrency too.
+ *
+ * OrderPlaced is raised from inside the transaction but only delivered
+ * once it commits, so a failed checkout never sends a confirmation.
  */
 final class PlaceOrder
 {
@@ -116,6 +120,8 @@ final class PlaceOrder
             ])->save();
 
             $order->items()->createMany($items->pluck('attributes')->all());
+
+            OrderPlaced::dispatch($order);
 
             return $order;
         });

@@ -4,6 +4,7 @@ namespace App\Payments;
 
 use App\Enums\OrderStatus;
 use App\Enums\PaymentStatus;
+use App\Events\OrderPaid;
 use App\Models\Order;
 use App\Models\Payment;
 use App\Models\PaymentWebhookEvent;
@@ -87,6 +88,8 @@ final class HandlePaymentNotification
         }
 
         $order->transitionTo(OrderStatus::Paid);
+
+        OrderPaid::dispatch($order);
 
         return 'approved';
     }
