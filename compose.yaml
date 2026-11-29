@@ -1,0 +1,88 @@
+# Ambiente local completo: aplicação, worker da fila, PostgreSQL e Mailpit.
+#   docker compose up -d --build
+#   loja: http://localhost:8000  ·  e-mails: http://localhost:8025
+
+x-app: &app
+  build: .
+  image: ecommerce-laravel:local
+  restart: unless-stopped
+  volumes:
+    - storage:/var/www/html/storage/app
+  environment: &app-env
+    APP_ENV: local
+    APP_DEBUG: "true"
+    APP_URL: http://localhost:8000
+    LOG_CHANNEL: stderr
+    DB_CONNECTION: pgsql
+    DB_HOST: postgres
+    DB_PORT: 5432
+    DB_DATABASE: ecommerce
+    DB_USERNAME: ecommerce
+    DB_PASSWORD: ecommerce
+    SESSION_DRIVER: database
+    CACHE_STORE: database
+    QUEUE_CONNECTION: database
+    MAIL_MAILER: smtp
+    MAIL_HOST: mailpit
+    MAIL_PORT: 1025
+    MAIL_FROM_ADDRESS: loja@example.com
+    PAYMENT_GATEWAY: fake
+    PAYMENT_FAKE_WEBHOOK_SECRET: local-dev-webhook-secret
+
+services:
+  app:
+    <<: *app
+    ports:
+      - "${APP_PORT:-8000}:8000"
+    environment:
+      <<: *app-env
+      RUN_MIGRATIONS: "true"
+      SEED_DEMO_DATA: "true"
+      PHP_CLI_SERVER_WORKERS: 4
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8000/up"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 10s
+
+  # Só sobe depois que o app migrou o banco (healthcheck verde), evitando
+  # que o worker procure a tabela jobs antes de ela existir.
+  queue:
+    <<: *app
+    command: ["php", "artisan", "queue:work", "--tries=3", "--backoff=10", "--max-time=3600"]
+    depends_on:
+      app:
+        condition: service_healthy
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ecommerce
+      POSTGRES_USER: ecommerce
+      POSTGRES_PASSWORD: ecommerce
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    ports:
+      - "${DB_FORWARD_PORT:-5432}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ecommerce -d ecommerce"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  mailpit:
+    image: axllent/mailpit:v1.27
+    restart: unless-stopped
+    ports:
+      - "${MAILPIT_PORT:-8025}:8025"
+
+volumes:
+  postgres:
+  storage:
