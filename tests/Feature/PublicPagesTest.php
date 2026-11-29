@@ -1,5 +1,9 @@
 <?php
 
+use App\Http\Controllers\HomeController;
+use App\Models\Category;
+use App\Models\Product;
+
 it('renders public page', function (string $routeName) {
     $this->get(route($routeName))
         ->assertOk()
@@ -12,11 +16,33 @@ it('renders public page', function (string $routeName) {
     'cart' => 'site.cart',
 ]);
 
-it('shows featured products on the home page', function () {
+it('features the newest visible products on the home page', function () {
+    Product::factory()->create(['name' => 'Luminária Antiga', 'created_at' => now()->subDay()]);
+    $newest = Product::factory()->create(['name' => 'Luminária Nova']);
+    Product::factory()->inactive()->create(['name' => 'Luminária Inativa']);
+    Product::factory()->for(Category::factory()->inactive())->create(['name' => 'Luminária Oculta']);
+
     $this->get(route('site.index'))
         ->assertOk()
-        ->assertViewHas('mostrarProdutos', true)
-        ->assertSee('Celular 1');
+        ->assertSeeInOrder(['Luminária Nova', 'Luminária Antiga'])
+        ->assertSee(route('site.product', $newest->slug), escape: false)
+        ->assertSee($newest->formatted_price)
+        ->assertDontSee('Luminária Inativa')
+        ->assertDontSee('Luminária Oculta');
+});
+
+it('limits the featured products on the home page', function () {
+    Product::factory()->count(HomeController::FEATURED_LIMIT + 2)->create();
+
+    $this->get(route('site.index'))
+        ->assertOk()
+        ->assertViewHas('products', fn ($products) => $products->count() === HomeController::FEATURED_LIMIT);
+});
+
+it('shows an empty state on the home page without products', function () {
+    $this->get(route('site.index'))
+        ->assertOk()
+        ->assertSee('Nenhum produto disponível no momento.');
 });
 
 it('renders the store 404 page for unknown routes', function () {

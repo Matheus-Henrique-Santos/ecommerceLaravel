@@ -8,7 +8,6 @@ use App\Http\Resources\Api\V1\UserResource;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
-use Laravel\Sanctum\PersonalAccessToken;
 
 /**
  * Issues and revokes Sanctum personal access tokens. Each device gets its
@@ -35,11 +34,9 @@ class AccessTokenController extends Controller
 
     public function destroy(Request $request): Response
     {
-        $token = $request->user()->currentAccessToken();
-
-        if ($token instanceof PersonalAccessToken) {
-            $token->delete();
-        }
+        // The API is stateless (no session guard), so the request is always
+        // authenticated by a personal access token: revoke only that one.
+        $request->user()->currentAccessToken()->delete();
 
         return response()->noContent();
     }

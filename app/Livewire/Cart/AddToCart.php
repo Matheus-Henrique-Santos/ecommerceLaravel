@@ -16,7 +16,7 @@ class AddToCart extends Component
     public Product $product;
 
     #[Validate('required|integer|min:1|max:'.CartService::MAX_QUANTITY, as: 'quantidade')]
-    public $quantity = 1;
+    public int|string $quantity = 1;
 
     public ?string $notice = null;
 

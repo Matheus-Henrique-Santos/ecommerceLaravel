@@ -17,6 +17,9 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * Orders are only created by App\Orders\PlaceOrder, so nothing is mass
  * assignable: status, totals and the customer snapshot are always set
  * explicitly.
+ *
+ * @property OrderStatus $status
+ * @property \Illuminate\Support\Carbon $placed_at
  */
 class Order extends Model
 {

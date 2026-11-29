@@ -62,18 +62,14 @@
         </div>
 
         <div class="section-product-main">
-            <h1>Outros Produtos</h1>
+            <h1>Novidades</h1>
 
-            @if ($mostrarProdutos)
+            @if ($products->isNotEmpty())
                 <div class="section-product">
-                    @if (!empty($produtos))
-                        @include('site.components.product')
-                    @else
-                        <p>Nenhum produto disponível.</p>
-                    @endif
+                    @include('site.components.product')
                 </div>
             @else
-                <p>A seção de produtos não está sendo exibida. Nenhum produto disponível.</p>
+                <p>Nenhum produto disponível no momento.</p>
             @endif
         </div>
     </div>

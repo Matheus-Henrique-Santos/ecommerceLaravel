@@ -11,6 +11,10 @@ use Illuminate\Database\Eloquent\Model;
  * Inbox of verified gateway notifications. The unique (gateway, event_id)
  * index is what makes webhook delivery idempotent: a retried event is
  * recognised on insert and never processed twice.
+ *
+ * @property PaymentStatus $status
+ * @property array<string, mixed> $payload
+ * @property \Illuminate\Support\Carbon|null $processed_at
  */
 #[Fillable(['gateway', 'event_id', 'status', 'payment_reference', 'amount_cents', 'payload'])]
 class PaymentWebhookEvent extends Model

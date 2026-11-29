@@ -20,6 +20,10 @@ use Illuminate\Support\Str;
 /**
  * `image_path` is intentionally not fillable: it is only set by the back
  * office after the upload has been validated and stored.
+ *
+ * @property string $sku
+ * @property-read string $formatted_price
+ * @property-read string $image_url
  */
 #[Fillable(['category_id', 'name', 'slug', 'sku', 'description', 'price_cents', 'stock', 'is_active'])]
 class Product extends Model
@@ -117,6 +121,8 @@ class Product extends Model
 
     /**
      * Price formatted in Brazilian Real, e.g. "R$ 1.299,90".
+     *
+     * @return Attribute<string, never>
      */
     protected function formattedPrice(): Attribute
     {
@@ -125,6 +131,8 @@ class Product extends Model
 
     /**
      * Public URL of the uploaded image, falling back to the catalog placeholder.
+     *
+     * @return Attribute<string, never>
      */
     protected function imageUrl(): Attribute
     {
@@ -135,6 +143,8 @@ class Product extends Model
 
     /**
      * SKUs are stored upper-cased and trimmed so lookups are case-insensitive.
+     *
+     * @return Attribute<string, string>
      */
     protected function sku(): Attribute
     {

@@ -13,6 +13,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * A charge created on a payment gateway for an order. Its status only
  * changes through verified webhooks (App\Payments\HandlePaymentNotification),
  * so nothing is mass assignable.
+ *
+ * @property PaymentStatus $status
+ * @property \Illuminate\Support\Carbon|null $paid_at
  */
 class Payment extends Model
 {
