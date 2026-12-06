@@ -200,6 +200,9 @@ jobs:
           docker compose port app 8000 | grep -q '^127.0.0.1:8050$'
           docker compose port mailpit 8025 | grep -q '^127.0.0.1:8075$'
 
+      - name: Artisan works through docker compose exec (README commands)
+        run: docker compose exec -T app php artisan about --only=environment
+
       - name: Queue worker is running
         run: |
           docker compose exec -T queue php artisan queue:monitor database:default

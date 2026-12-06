@@ -119,8 +119,9 @@ docker compose exec app php artisan payments:simulate <numero-do-pedido>   # apr
 As portas (`APP_PORT`, `MAILPIT_PORT`, `DB_FORWARD_PORT` no `.env`) ficam só em `127.0.0.1` e não colidem
 com os outros projetos do portfólio. O login `Matheus` / `123` é criado pelo `DevUserSeeder` apenas com
 `APP_ENV=local` (ou `DEV_SEED_USER=true`) e nunca em produção; a regra de senha do cadastro continua valendo
-para todos os outros usuários. A `APP_KEY` é gerada na primeira subida e guardada no volume compartilhado,
-para app e worker usarem a mesma chave.
+para todos os outros usuários. A stack local usa uma `APP_KEY` fixa de desenvolvimento
+definida no `compose.yaml` (assim `docker compose exec app php artisan ...` também funciona); fora dela,
+defina `APP_KEY` no ambiente.
 
 ## Como rodar sem Docker
 
