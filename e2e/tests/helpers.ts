@@ -56,7 +56,11 @@ export async function expectLayoutIntact(page: Page): Promise<void> {
         });
         const root = document.documentElement;
         if (root.scrollWidth > root.clientWidth + 1) {
-            found.push(`horizontal scroll (${root.scrollWidth} > ${root.clientWidth})`);
+            const wide = [...document.querySelectorAll('body *')]
+                .filter((el) => el.getBoundingClientRect().right > root.clientWidth + 1)
+                .slice(0, 3)
+                .map((el) => `${el.tagName.toLowerCase()}.${[...el.classList].join('.')}`);
+            found.push(`horizontal scroll (${root.scrollWidth} > ${root.clientWidth}): ${wide.join(', ')}`);
         }
         return found;
     });

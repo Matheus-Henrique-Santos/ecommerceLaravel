@@ -482,4 +482,7 @@ footer .color-gray-text .footer-title {
   .header-home { height: auto; min-height: 60vh; }
   .shop, .product-page, .cart-page, .admin-page, .auth-page { padding: 20px 16px; }
   .admin-table { display: block; overflow-x: auto; }
+  footer { flex-wrap: wrap; gap: 24px; }
+  footer > * { min-width: 0; flex: 1 1 140px; }
+  footer input { max-width: 100%; }
 }
