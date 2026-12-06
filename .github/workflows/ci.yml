@@ -98,22 +98,118 @@ jobs:
       - name: Run tests
         run: php artisan test
 
+  scripts:
+    name: Dev scripts (bash + PowerShell)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Every third-party image has a pinned version
+        run: |
+          # "latest" (or no tag) changes under your feet: the stack that worked yesterday may not start today.
+          ! grep -nE '^\s*image:\s*[^:]+(:latest)?\s*$' compose.yaml
+
+      - name: Syntax and ShellCheck
+        run: |
+          bash -n dev.sh
+          shellcheck dev.sh
+          pwsh -NoProfile -Command '
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile("$PWD/dev.ps1", [ref]$null, [ref]$errors) | Out-Null
+            if ($errors) { $errors | ForEach-Object { Write-Host $_ }; exit 1 }'
+
+      - name: PSScriptAnalyzer finds no errors in dev.ps1
+        shell: pwsh
+        run: |
+          if (-not (Get-Module -ListAvailable PSScriptAnalyzer)) {
+            Install-Module PSScriptAnalyzer -Scope CurrentUser -Force
+          }
+          $findings = Invoke-ScriptAnalyzer -Path ./dev.ps1 -Severity Error, ParseError
+          $findings | Format-Table -AutoSize | Out-String | Write-Host
+          if ($findings) { exit 1 }
+
+      - name: Both scripts refuse a busy port and honour .env
+        run: |
+          # A fake docker records the ports handed to "compose up" and stops there.
+          mkdir -p "$RUNNER_TEMP/bin"
+          printf '%s\n' '#!/bin/sh' \
+            'case "$1 $2" in "compose up") echo "up $APP_PORT $MAILPIT_PORT" > "$RUNNER_TEMP/up"; exit 3;; esac' \
+            'exit 0' > "$RUNNER_TEMP/bin/docker"
+          chmod +x "$RUNNER_TEMP/bin/docker"
+          export PATH="$RUNNER_TEMP/bin:$PATH"
+
+          python3 -m http.server 8050 --bind 127.0.0.1 > /dev/null 2>&1 &
+          server=$!
+          sleep 1
+          for script in "./dev.sh" "pwsh -NoProfile -File ./dev.ps1"; do
+            rm -f .env "$RUNNER_TEMP/up"
+            if $script > out.txt 2>&1; then cat out.txt; exit 1; fi
+            cat out.txt
+            grep -q "porta 8050 est" out.txt
+            test ! -e "$RUNNER_TEMP/up"
+          done
+          kill "$server"
+
+          for script in "./dev.sh" "pwsh -NoProfile -File ./dev.ps1"; do
+            sed -i 's/^APP_PORT=.*/APP_PORT=9123/' .env
+            $script > out.txt 2>&1 || true
+            test "$(cat "$RUNNER_TEMP/up")" = "up 9123 $(grep '^MAILPIT_PORT=' .env.example | cut -d= -f2)"
+          done
+
+          # Commands: unknown ones are refused, reset without "s" deletes nothing, down stops the stack.
+          printf '%s\n' '#!/bin/sh' 'echo "$*" >> "$RUNNER_TEMP/calls"' 'exit 0' > "$RUNNER_TEMP/bin/docker"
+          if ./dev.sh bogus; then exit 1; fi
+          if pwsh -NoProfile -File ./dev.ps1 -Acao Bogus; then exit 1; fi
+          echo n | ./dev.sh reset | grep -q "Nada foi apagado"
+          if grep -q "down" "$RUNNER_TEMP/calls"; then exit 1; fi
+          ./dev.sh down
+          pwsh -NoProfile -File ./dev.ps1 -Acao Down
+          test "$(grep -c '^compose down$' "$RUNNER_TEMP/calls")" = 2
+
   docker:
     name: Docker Compose smoke test
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      - name: Build and start the stack
-        run: docker compose up -d --build --wait --wait-timeout 300
+      - name: Start the stack exactly as on a developer machine (./dev.sh)
+        run: ./dev.sh
 
-      - name: Check the running application
+      - name: Storefront, API and Mailpit answer
         run: |
-          curl -fsS http://localhost:8000/up > /dev/null
-          curl -fsS http://localhost:8000/shop | grep -q 'produto/'
-          curl -fsS http://localhost:8000/api/v1/products | grep -q '"data"'
-          curl -fsS http://localhost:8025/api/v1/info > /dev/null
+          curl -fsS http://localhost:8050/up > /dev/null
+          curl -fsS http://localhost:8050/shop | grep -q 'produto/'
+          curl -fsS http://localhost:8050/api/v1/products | grep -q '"data"'
+          curl -fsS http://localhost:8075/api/v1/info > /dev/null
+          curl -fsS http://localhost:8050/entrar | grep -q 'name="login"'
+
+      - name: The development login signs in to the back office
+        run: |
+          jar=$(mktemp)
+          token=$(curl -fsS -c "$jar" http://localhost:8050/entrar | grep -o 'name="_token" value="[^"]*"' | head -n 1 | sed 's/.*value="//;s/"$//')
+          test -n "$token"
+          location=$(curl -s -o /dev/null -w '%{redirect_url}' -b "$jar" -c "$jar" \
+            --data-urlencode "_token=$token" --data-urlencode "login=Matheus" --data-urlencode "password=123" \
+            http://localhost:8050/entrar)
+          echo "Redirected to: $location"
+          case "$location" in */admin) ;; *) exit 1 ;; esac
+          test "$(curl -s -o /dev/null -w '%{http_code}' -b "$jar" http://localhost:8050/admin)" = "200"
+
+      - name: Ports are bound to this machine only
+        run: |
+          docker compose port app 8000 | grep -q '^127.0.0.1:8050$'
+          docker compose port mailpit 8025 | grep -q '^127.0.0.1:8075$'
+
+      - name: Queue worker is running
+        run: |
           docker compose exec -T queue php artisan queue:monitor database:default
+          test "$(docker compose ps --status running --services | sort | tr '\n' ' ')" = "app mailpit postgres queue "
+
+      - name: dev.sh status, then down, then status reports the app is gone
+        run: |
+          ./dev.sh status
+          ./dev.sh down
+          if ./dev.sh status; then exit 1; fi
 
       - name: Show logs on failure
         if: failure()

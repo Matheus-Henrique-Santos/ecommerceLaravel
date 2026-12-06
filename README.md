@@ -68,30 +68,59 @@ flowchart LR
 | Ambiente      | Docker Compose (app, fila, PostgreSQL, Mailpit) |
 | CI            | GitHub Actions                     |
 
-## Como rodar com Docker (recomendado)
+## Rodar localmente (Windows ou WSL, um comando)
 
-Pré-requisito: Docker com o plugin Compose.
+Pré-requisito: Docker Desktop (no Windows, com o backend WSL2) ou Docker Engine com o plugin Compose v2.
+
+**WSL / Linux / macOS**
 
 ```bash
-git clone https://github.com/Matheus-Henrique-Santos/ecommerceLaravel.git
-cd ecommerceLaravel
-docker compose up -d --build
+git clone https://github.com/Matheus-Henrique-Santos/ecommerceLaravel.git ~/projetos/ecommerceLaravel
+cd ~/projetos/ecommerceLaravel
+./dev.sh
 ```
 
-| Serviço    | Endereço / função                                                        |
+**Windows (PowerShell)**
+
+```powershell
+git clone https://github.com/Matheus-Henrique-Santos/ecommerceLaravel.git
+cd ecommerceLaravel
+powershell -ExecutionPolicy Bypass -File .\dev.ps1
+```
+
+O script confere o Docker, cria o `.env`, recusa portas ocupadas com uma mensagem clara, sobe a stack,
+migra, semeia e espera o healthcheck. No WSL, clone dentro do Linux (`~/...`), não em `/mnt/c`: fica bem mais rápido.
+
+| O quê          | Endereço                    | Login                                                      |
+|----------------|-----------------------------|------------------------------------------------------------|
+| Loja e `/admin` | `http://localhost:8050`    | `Matheus` / `123` (admin, só em ambiente local)            |
+| Contas demo    | `http://localhost:8050/entrar` | `admin@example.com` e `cliente@example.com` / `password` |
+| E-mails        | `http://localhost:8075`     | Mailpit (confirmação, pagamento…)                          |
+
+| Comando (WSL)          | Windows                      | Faz                                                   |
+|------------------------|------------------------------|-------------------------------------------------------|
+| `./dev.sh`             | `.\dev.ps1`                  | sobe a stack (padrão)                                 |
+| `./dev.sh status`      | `.\dev.ps1 -Acao Status`     | containers e se o app responde                        |
+| `./dev.sh logs queue`  | `.\dev.ps1 -Acao Logs`       | acompanha os logs                                     |
+| `./dev.sh down`        | `.\dev.ps1 -Acao Down`       | para a stack (o banco fica)                           |
+| `./dev.sh reset`       | `.\dev.ps1 -Acao Reset`      | apaga o banco e recria os dados de exemplo (pede confirmação) |
+
+| Serviço    | Função                                                                   |
 |------------|--------------------------------------------------------------------------|
-| `app`      | loja em `http://localhost:8000`; roda migrations e seed na subida        |
+| `app`      | loja; roda migrations e seed na subida                                   |
 | `queue`    | `queue:work` processando webhooks e e-mails; só sobe com o app saudável  |
-| `postgres` | PostgreSQL 16 com volume persistente                                     |
-| `mailpit`  | caixa de e-mails em `http://localhost:8025` (confirmação, pagamento…)    |
+| `postgres` | PostgreSQL 16 com volume persistente (`127.0.0.1:5450`)                  |
+| `mailpit`  | caixa de e-mails                                                         |
 
 ```bash
 docker compose exec app php artisan payments:simulate <numero-do-pedido>   # aprova o pagamento
-docker compose down -v                                                     # remove tudo, inclusive dados
 ```
 
-As portas podem ser trocadas com `APP_PORT`, `DB_FORWARD_PORT` e `MAILPIT_PORT`. A `APP_KEY` é gerada
-na primeira subida e guardada no volume compartilhado, para app e worker usarem a mesma chave.
+As portas (`APP_PORT`, `MAILPIT_PORT`, `DB_FORWARD_PORT` no `.env`) ficam só em `127.0.0.1` e não colidem
+com os outros projetos do portfólio. O login `Matheus` / `123` é criado pelo `DevUserSeeder` apenas com
+`APP_ENV=local` (ou `DEV_SEED_USER=true`) e nunca em produção; a regra de senha do cadastro continua valendo
+para todos os outros usuários. A `APP_KEY` é gerada na primeira subida e guardada no volume compartilhado,
+para app e worker usarem a mesma chave.
 
 ## Como rodar sem Docker
 
@@ -108,7 +137,7 @@ php artisan storage:link     # expõe as imagens enviadas pelo painel em /storag
 php artisan serve
 ```
 
-A aplicação fica disponível em `http://localhost:8000`.
+A aplicação fica disponível em `http://localhost:8000` (`php artisan serve`).
 
 Contas de demonstração (senha `password`): `admin@example.com` (acessa `/admin`, onde fica o
 cadastro de produtos em `/admin/produtos`) e `cliente@example.com`. Para dar acesso administrativo a uma conta existente:

@@ -1,0 +1,152 @@
+# Loja (Ecommerce Laravel) local no Windows com Docker Desktop (backend WSL2), em um comando:
+#   .\dev.ps1                 sobe a stack (o mesmo que -Acao Up)
+#   .\dev.ps1 -Acao Down      para a stack (o banco e mantido)
+#   .\dev.ps1 -Acao Reset     apaga o banco e sobe de novo do zero (pede confirmacao; -Sim pula)
+#   .\dev.ps1 -Acao Logs      acompanha os logs (ex.: -Acao Logs -Servico queue)
+#   .\dev.ps1 -Acao Status    mostra os containers e se o app responde
+# Se o PowerShell bloquear scripts: powershell -ExecutionPolicy Bypass -File .\dev.ps1
+# Portas: APP_PORT e MAILPIT_PORT no .env (padrao 8050 e 8075), ou antes de rodar:
+#   $env:APP_PORT = '9000'; .\dev.ps1
+param(
+    [ValidateSet('Up', 'Down', 'Reset', 'Logs', 'Status')]
+    [string] $Acao = 'Up',
+    [string] $Servico,
+    [switch] $Sim
+)
+
+$ErrorActionPreference = 'Stop'
+Set-Location -Path $PSScriptRoot
+
+function Fail([string] $Message) {
+    Write-Host "ERRO: $Message" -ForegroundColor Red
+    exit 1
+}
+
+# Mesma precedencia do Docker Compose: variavel de ambiente > .env > padrao do compose.yaml.
+function Get-EnvFileValue([string] $Name) {
+    if (-not (Test-Path '.env')) { return $null }
+    $line = Get-Content '.env' | Where-Object { $_ -match "^$Name=" } | Select-Object -Last 1
+    if ($line) { return ($line -replace "^$Name=", '').Trim().Trim('"', "'") }
+    return $null
+}
+
+function Resolve-Port([string] $Name, [string] $Default) {
+    $fromShell = [Environment]::GetEnvironmentVariable($Name)
+    if ($fromShell) { return $fromShell }
+    $fromFile = Get-EnvFileValue $Name
+    if ($fromFile) { return $fromFile }
+    return $Default
+}
+
+function Test-PortInUse([int] $Port) {
+    $client = New-Object System.Net.Sockets.TcpClient
+    try {
+        $connect = $client.BeginConnect('127.0.0.1', $Port, $null, $null)
+        if ($connect.AsyncWaitHandle.WaitOne(500) -and $client.Connected) { return $true }
+        return $false
+    } catch {
+        return $false
+    } finally {
+        $client.Close()
+    }
+}
+
+function Test-AppAnswer {
+    try {
+        Invoke-WebRequest -Uri "$Url/up" -UseBasicParsing -TimeoutSec 5 | Out-Null
+        return $true
+    } catch {
+        return $false
+    }
+}
+
+function Start-Stack {
+    # Se a stack deste projeto ja esta no ar, as portas sao dela; senao precisam estar livres.
+    $running = docker compose ps --status running -q app 2> $null
+    if (-not $running) {
+        foreach ($port in @($AppPort, $MailPort)) {
+            if (Test-PortInUse ([int] $port)) {
+                $owner = docker ps --filter "publish=$port" --format '{{.Names}}' | Select-Object -First 1
+                $who = if ($owner) { "pelo container '$owner'" } else { 'por outro processo' }
+                Fail "A porta $port esta em uso $who. Pare quem esta usando ou escolha outra porta no .env (APP_PORT / MAILPIT_PORT)."
+            }
+        }
+    }
+
+    Write-Host 'Subindo a stack (app, fila, PostgreSQL e Mailpit). A primeira vez demora alguns minutos...'
+    docker compose up -d --build --wait --wait-timeout 600
+    if ($LASTEXITCODE -ne 0) {
+        docker compose logs --tail=80 app
+        Fail 'A stack nao ficou saudavel. Veja os logs acima.'
+    }
+
+    # O app migra e semeia ao subir; o healthcheck so fica verde depois disso.
+    for ($i = 0; $i -lt 60; $i++) {
+        if (Test-AppAnswer) {
+            Write-Host ''
+            Write-Host "Pronto: $Url" -ForegroundColor Green
+            Write-Host 'Login:  Matheus / 123   (admin; ou admin@example.com e cliente@example.com / password)'
+            Write-Host "E-mails: http://localhost:$MailPort"
+            Write-Host 'Parar:  .\dev.ps1 -Acao Down    (apagar o banco e recomecar: .\dev.ps1 -Acao Reset)'
+            return
+        }
+        Start-Sleep -Seconds 2
+    }
+
+    docker compose logs --tail=80 app
+    Fail "O app nao respondeu em $Url/up. Veja os logs acima."
+}
+
+if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
+    Fail 'Docker nao encontrado. Instale o Docker Desktop (https://www.docker.com/products/docker-desktop/) com o backend WSL2.'
+}
+
+docker compose version *> $null
+if ($LASTEXITCODE -ne 0) { Fail "Docker Compose v2 nao encontrado ('docker compose'). Atualize o Docker Desktop." }
+
+docker info *> $null
+if ($LASTEXITCODE -ne 0) { Fail 'O Docker Desktop nao esta rodando. Abra-o, espere ficar "running" e tente de novo.' }
+
+if (-not (Test-Path '.env')) {
+    Copy-Item '.env.example' '.env'
+    Write-Host 'Criado .env a partir do .env.example.'
+}
+
+$AppPort = Resolve-Port 'APP_PORT' '8050'
+$MailPort = Resolve-Port 'MAILPIT_PORT' '8075'
+$env:APP_PORT = $AppPort
+$env:MAILPIT_PORT = $MailPort
+$Url = "http://localhost:$AppPort"
+
+switch ($Acao) {
+    'Up' {
+        Start-Stack
+    }
+    'Down' {
+        docker compose down
+        Write-Host 'Stack parada. O banco foi mantido; .\dev.ps1 sobe de novo.'
+    }
+    'Reset' {
+        if (-not $Sim) {
+            $answer = Read-Host 'Isso APAGA o banco local do loja (volume do PostgreSQL) e recria os dados de exemplo. Continuar? [s/N]'
+            if ($answer -notmatch '^(s|sim)$') {
+                Write-Host 'Nada foi apagado.'
+                exit 0
+            }
+        }
+        docker compose down -v --remove-orphans
+        Start-Stack
+    }
+    'Logs' {
+        if ($Servico) { docker compose logs -f --tail=100 $Servico } else { docker compose logs -f --tail=100 }
+    }
+    'Status' {
+        docker compose ps
+        if (Test-AppAnswer) {
+            Write-Host "App respondendo em $Url" -ForegroundColor Green
+        } else {
+            Write-Host "App nao esta respondendo em $Url (.\dev.ps1 para subir)." -ForegroundColor Yellow
+            exit 1
+        }
+    }
+}

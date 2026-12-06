@@ -1,6 +1,12 @@
 # Ambiente local completo: aplicação, worker da fila, PostgreSQL e Mailpit.
-#   docker compose up -d --build
-#   loja: http://localhost:8000  ·  e-mails: http://localhost:8025
+# Um comando: ./dev.sh (WSL/Linux) ou .\dev.ps1 (Windows), ou direto:
+#   docker compose up -d --build --wait
+#   loja: http://localhost:8050  (login: Matheus / 123)  ·  e-mails: http://localhost:8075
+# As portas ficam só em 127.0.0.1 (a stack usa senhas de demonstração públicas) e
+# foram escolhidas para não colidir com os outros projetos do portfólio; troque com
+# APP_PORT / MAILPIT_PORT / DB_FORWARD_PORT no .env.
+
+name: ecommerce-laravel
 
 x-app: &app
   build: .
@@ -11,7 +17,7 @@ x-app: &app
   environment: &app-env
     APP_ENV: local
     APP_DEBUG: "true"
-    APP_URL: http://localhost:8000
+    APP_URL: http://localhost:${APP_PORT:-8050}
     LOG_CHANNEL: stderr
     DB_CONNECTION: pgsql
     DB_HOST: postgres
@@ -33,7 +39,7 @@ services:
   app:
     <<: *app
     ports:
-      - "${APP_PORT:-8000}:8000"
+      - "127.0.0.1:${APP_PORT:-8050}:8000"
     environment:
       <<: *app-env
       RUN_MIGRATIONS: "true"
@@ -70,7 +76,7 @@ services:
     volumes:
       - postgres:/var/lib/postgresql/data
     ports:
-      - "${DB_FORWARD_PORT:-5432}:5432"
+      - "127.0.0.1:${DB_FORWARD_PORT:-5450}:5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ecommerce -d ecommerce"]
       interval: 5s
@@ -81,7 +87,7 @@ services:
     image: axllent/mailpit:v1.27
     restart: unless-stopped
     ports:
-      - "${MAILPIT_PORT:-8025}:8025"
+      - "127.0.0.1:${MAILPIT_PORT:-8075}:8025"
 
 volumes:
   postgres:
