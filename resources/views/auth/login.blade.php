@@ -10,10 +10,10 @@
         @csrf
 
         <label>
-            E-mail
-            <input type="email" name="email" value="{{ old('email') }}" required autofocus autocomplete="username">
+            Usuário ou e-mail
+            <input type="text" name="login" value="{{ old('login') }}" required autofocus autocomplete="username" autocapitalize="none" spellcheck="false">
         </label>
-        @error('email') <p class="form-error">{{ $message }}</p> @enderror
+        @error('login') <p class="form-error">{{ $message }}</p> @enderror
 
         <label>
             Senha

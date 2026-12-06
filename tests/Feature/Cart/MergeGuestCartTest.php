@@ -8,7 +8,7 @@ use App\Models\User;
 function signIn(User $user): void
 {
     test()->post(route('login.store'), [
-        'email' => $user->email,
+        'login' => $user->email,
         'password' => 'password',
     ])->assertRedirect();
 }

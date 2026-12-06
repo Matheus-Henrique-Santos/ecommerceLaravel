@@ -2,7 +2,9 @@
 
 namespace App\Http\Requests\Auth;
 
+use App\Models\User;
 use Illuminate\Auth\Events\Lockout;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\RateLimiter;
@@ -19,13 +21,41 @@ class LoginRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'email' => ['required', 'string', 'email'],
+            'login' => ['required', 'string', 'max:255'],
             'password' => ['required', 'string'],
         ];
     }
 
     /**
-     * Attempts to authenticate, throttling by e-mail + IP so a single
+     * @return array<string, string>
+     */
+    public function attributes(): array
+    {
+        return ['login' => 'usuário ou e-mail'];
+    }
+
+    /**
+     * The login field takes either the e-mail or the user name (any case).
+     *
+     * @return array<string, mixed>
+     */
+    private function credentials(): array
+    {
+        $login = trim($this->string('login')->toString());
+
+        if (str_contains($login, '@')) {
+            return ['email' => $login, 'password' => $this->string('password')->toString()];
+        }
+
+        return [
+            /** @param Builder<User> $query */
+            'username' => fn (Builder $query) => $query->whereRaw('lower(username) = ?', [mb_strtolower($login)]),
+            'password' => $this->string('password')->toString(),
+        ];
+    }
+
+    /**
+     * Attempts to authenticate, throttling by login + IP so a single
      * client cannot brute-force one account.
      *
      * @throws ValidationException
@@ -34,11 +64,11 @@ class LoginRequest extends FormRequest
     {
         $this->ensureIsNotRateLimited();
 
-        if (! Auth::attempt($this->only('email', 'password'), $this->boolean('remember'))) {
+        if (! Auth::attempt($this->credentials(), $this->boolean('remember'))) {
             RateLimiter::hit($this->throttleKey());
 
             throw ValidationException::withMessages([
-                'email' => __('auth.failed'),
+                'login' => __('auth.failed'),
             ]);
         }
 
@@ -59,7 +89,7 @@ class LoginRequest extends FormRequest
         $seconds = RateLimiter::availableIn($this->throttleKey());
 
         throw ValidationException::withMessages([
-            'email' => __('auth.throttle', [
+            'login' => __('auth.throttle', [
                 'seconds' => $seconds,
                 'minutes' => ceil($seconds / 60),
             ]),
@@ -68,6 +98,6 @@ class LoginRequest extends FormRequest
 
     public function throttleKey(): string
     {
-        return Str::transliterate(Str::lower($this->string('email')).'|'.$this->ip());
+        return Str::transliterate(Str::lower(trim($this->string('login')->toString())).'|'.$this->ip());
     }
 }

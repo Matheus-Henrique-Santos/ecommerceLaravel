@@ -30,6 +30,18 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Development Login
+    |--------------------------------------------------------------------------
+    |
+    | The seeder creates the "Matheus" / "123" login in the local environment.
+    | Elsewhere it is opt-in through DEV_SEED_USER, and never in production.
+    |
+    */
+
+    'dev_seed_user' => (bool) env('DEV_SEED_USER', false),
+
+    /*
+    |--------------------------------------------------------------------------
     | Application Debug Mode
     |--------------------------------------------------------------------------
     |
