@@ -486,5 +486,7 @@ footer .color-gray-text .footer-title {
   footer input { max-width: 100%; }
 }
 
-/* Wide tables scroll inside their own box instead of widening the page */
-.table-scroll { max-width: 100%; overflow-x: auto; }
+/* Wide tables scroll inside their own box instead of widening the page; position: relative
+   keeps absolutely positioned children (.sr-only labels) inside it, otherwise they escape
+   the scroll box and still widen the page. */
+.table-scroll { position: relative; max-width: 100%; overflow-x: auto; }

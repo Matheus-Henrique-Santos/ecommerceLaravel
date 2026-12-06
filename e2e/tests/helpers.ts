@@ -57,9 +57,11 @@ export async function expectLayoutIntact(page: Page): Promise<void> {
         const root = document.documentElement;
         if (root.scrollWidth > root.clientWidth + 1) {
             const sticksOut = (el: Element | null): boolean => el !== null && el.getBoundingClientRect().right > root.clientWidth + 1;
-            // Report where the overflow starts: elements beyond the edge whose parent is not.
+            // Report where the overflow starts: elements beyond the edge whose parent is not,
+            // plus absolutely positioned ones (they escape a scrolling parent).
+            const escapes = (el: Element): boolean => ['absolute', 'fixed'].includes(getComputedStyle(el).position);
             const wide = [...document.querySelectorAll('body *')]
-                .filter((el) => sticksOut(el) && !sticksOut(el.parentElement))
+                .filter((el) => sticksOut(el) && (escapes(el) || !sticksOut(el.parentElement)))
                 .slice(0, 5)
                 .map((el) => `${el.tagName.toLowerCase()}.${[...el.classList].join('.')}`);
             found.push(`horizontal scroll (${root.scrollWidth} > ${root.clientWidth}): ${wide.join(', ')}`);

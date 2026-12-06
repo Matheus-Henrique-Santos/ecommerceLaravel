@@ -10,6 +10,7 @@
         <p>Você ainda não fez nenhum pedido.</p>
         <a class="admin-button" href="{{ route('site.shop') }}">Ir para a loja</a>
     @else
+        <div class="table-scroll">
         <table class="cart-table">
             <thead>
                 <tr>
@@ -32,6 +33,7 @@
                 @endforeach
             </tbody>
         </table>
+        </div>
 
         {{ $orders->links() }}
     @endif
