@@ -35,6 +35,10 @@ test('the development login opens the back office and an admin creates a product
 test('a visitor signs up, buys with a coupon and sees the payment approved', async ({ page }, info) => {
     await page.goto('/');
     await expectNoServerError(page);
+    const columns = await page.locator('.section-product-main .catalog-grid').evaluate((grid) =>
+        getComputedStyle(grid).gridTemplateColumns.split(' ').length,
+    );
+    expect(columns).toBeGreaterThan(1);
     await shot(page, info, '04-home');
 
     await page.goto('/shop');
@@ -130,6 +134,15 @@ test('API answers the catalog and refuses orders without a token', async ({ requ
 });
 
 test('storefront, cart and back office on a phone @mobile', async ({ page }, info) => {
+    await page.goto('/');
+    await expectLayoutIntact(page);
+    // Category blocks are clipped (not scrolled) when wider than the screen, so check each one fits.
+    const offscreen = await page.locator('.section-img-bloco').evaluateAll((blocks) =>
+        blocks.filter((b) => b.getBoundingClientRect().left < 0 || b.getBoundingClientRect().right > document.documentElement.clientWidth).length,
+    );
+    expect(offscreen).toBe(0);
+    await shot(page, info, '12b-home');
+
     await page.goto('/shop');
     await expect(page.locator('a[href*="/produto/"]').first()).toBeVisible();
     await shot(page, info, '13-shop');
@@ -142,6 +155,9 @@ test('storefront, cart and back office on a phone @mobile', async ({ page }, inf
 
     await page.goto('/cart');
     await expectLayoutIntact(page);
+    const badge = page.locator('.cart-counter-badge');
+    await expect(badge).toHaveText(/\d+/);
+    await expect(badge).toHaveCSS('background-color', 'rgb(184, 142, 47)');
     await shot(page, info, '14b-cart');
 
     await signIn(page, DEV_LOGIN.username, DEV_LOGIN.password);
