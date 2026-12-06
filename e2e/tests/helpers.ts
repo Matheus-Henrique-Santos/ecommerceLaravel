@@ -35,3 +35,30 @@ export function uniqueSuffix(): string {
 export async function expectNoServerError(page: Page): Promise<void> {
     await expect(page.locator('body')).not.toContainText('Server Error');
 }
+
+/**
+ * The page h1 is not hidden under the sticky navigation, no image is broken and
+ * the page does not scroll sideways (phones included).
+ */
+export async function expectLayoutIntact(page: Page): Promise<void> {
+    await page.evaluate(() => window.scrollTo(0, 0));
+    const problems = await page.evaluate(() => {
+        const found: string[] = [];
+        const nav = document.querySelector('.site-nav')?.getBoundingClientRect();
+        const h1 = document.querySelector('main h1')?.getBoundingClientRect();
+        if (nav && h1 && h1.top < nav.bottom - 1) {
+            found.push(`h1 under the navigation (h1 top ${h1.top}, nav bottom ${nav.bottom})`);
+        }
+        document.querySelectorAll('img').forEach((img) => {
+            if (img.complete && img.naturalWidth === 0) {
+                found.push(`broken image ${img.getAttribute('src')}`);
+            }
+        });
+        const root = document.documentElement;
+        if (root.scrollWidth > root.clientWidth + 1) {
+            found.push(`horizontal scroll (${root.scrollWidth} > ${root.clientWidth})`);
+        }
+        return found;
+    });
+    expect(problems).toEqual([]);
+}

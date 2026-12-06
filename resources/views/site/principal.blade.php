@@ -29,12 +29,12 @@
             </div>
 
             <div class="square-home-btn">
-                <button class="btn">Comprar Agora</button>
+                <a class="btn" href="{{ route('site.shop') }}">Comprar Agora</a>
             </div>
         </div>
     </div>
 
-    <div class="main-home">
+    <main class="main-home">
         <div class="section-variety-home">
             <div class="section-title-home">
                 <h2>
@@ -46,15 +46,15 @@
             </div>
             <div class="section-img-home">
                 <div class="section-img-bloco">
-                    <img src="img/main/home/img106.svg" alt="img1">
+                    <img src="{{ asset('img/main/home/img106.svg') }}" alt="">
                     <h3>Sala de jantar</h3>
                 </div>
                 <div class="section-img-bloco">
-                    <img src="img/main/home/img100.svg" alt="img2">
+                    <img src="{{ asset('img/main/home/img100.svg') }}" alt="">
                     <h3>Sala de estar</h3>
                 </div>
                 <div class="section-img-bloco">
-                    <img src="img/main/home/img101.svg" alt="img3">
+                    <img src="{{ asset('img/main/home/img101.svg') }}" alt="">
                     <h3>Quarto</h3>
                 </div>
 
@@ -62,15 +62,15 @@
         </div>
 
         <div class="section-product-main">
-            <h1>Novidades</h1>
+            <h2>Novidades</h2>
 
             @if ($products->isNotEmpty())
-                <div class="section-product">
+                <div class="catalog-grid">
                     @include('site.components.product')
                 </div>
             @else
                 <p>Nenhum produto disponível no momento.</p>
             @endif
         </div>
-    </div>
+    </main>
 @endsection

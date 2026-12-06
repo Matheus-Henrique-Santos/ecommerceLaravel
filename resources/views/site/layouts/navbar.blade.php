@@ -1,9 +1,9 @@
-<nav>
+<nav class="site-nav" aria-label="Navegação principal">
 
     <div class="logo">
         <a href="{{ route('site.index') }}">
-            <img src="img/navbar/logo.svg">
-            <h1>Furniture</h1>
+            <img src="{{ asset('img/navbar/logo.svg') }}" alt="">
+            <span class="brand">Furniture</span>
         </a>
     </div>
 
@@ -43,14 +43,6 @@
                 <a href="{{ route('login') }}">Entrar</a>
                 <a href="{{ route('register') }}">Cadastrar</a>
             @endauth
-        </span>
-
-        <span>
-            <img src="img/navbar/favorite.svg" alt="heart">
-        </span>
-
-        <span>
-            <img src="img/navbar/search.svg" alt="search">
         </span>
 
         <livewire:cart.cart-counter />

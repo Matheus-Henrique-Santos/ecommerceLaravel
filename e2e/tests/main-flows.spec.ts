@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { artisan, DEV_LOGIN, expectNoServerError, shot, signIn, uniqueSuffix } from './helpers';
+import { artisan, DEV_LOGIN, expectLayoutIntact, expectNoServerError, shot, signIn, uniqueSuffix } from './helpers';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -7,6 +7,7 @@ test('the development login opens the back office and an admin creates a product
     await signIn(page, DEV_LOGIN.username, DEV_LOGIN.password);
     await expect(page).toHaveURL(/\/admin$/);
     await expect(page.getByRole('heading', { name: 'Painel administrativo' })).toBeVisible();
+    await expectLayoutIntact(page);
     await shot(page, info, '01-admin-dashboard');
 
     await page.getByRole('link', { name: 'Gerenciar produtos' }).click();
@@ -42,6 +43,7 @@ test('a visitor signs up, buys with a coupon and sees the payment approved', asy
 
     await page.goto('/produto/smartphone-lite-64-gb');
     await expect(page.getByRole('heading', { name: 'Smartphone Lite 64 GB' })).toBeVisible();
+    await expectLayoutIntact(page);
     await page.getByLabel('Quantidade').fill('2');
     await page.getByRole('button', { name: 'Adicionar ao carrinho' }).click();
     await expect(page.getByRole('status')).toContainText(/carrinho/i);
@@ -133,10 +135,18 @@ test('storefront, cart and back office on a phone @mobile', async ({ page }, inf
     await shot(page, info, '13-shop');
 
     await page.locator('a[href*="/produto/"]').first().click();
+    await expectLayoutIntact(page);
+    await page.getByRole('button', { name: 'Adicionar ao carrinho' }).click();
+    await expect(page.getByRole('status')).toContainText(/carrinho/i);
     await shot(page, info, '14-product');
+
+    await page.goto('/cart');
+    await expectLayoutIntact(page);
+    await shot(page, info, '14b-cart');
 
     await signIn(page, DEV_LOGIN.username, DEV_LOGIN.password);
     await expect(page).toHaveURL(/\/admin$/);
     await page.goto('/admin/produtos');
+    await expectLayoutIntact(page);
     await shot(page, info, '15-admin-products');
 });
