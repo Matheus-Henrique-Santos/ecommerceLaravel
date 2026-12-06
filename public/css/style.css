@@ -441,7 +441,7 @@ footer .color-gray-text .footer-title {
 .cart-summary strong { display: block; font-size: 24px; color: #b88e2f; }
 .cart-remove { border: 0; background: none; color: #b88e2f; font: inherit; cursor: pointer; padding: 0; text-decoration: underline; }
 .cart-empty { grid-column: 1 / -1; }
-@media (max-width: 768px) { .cart { grid-template-columns: 1fr; } .cart-table { display: block; overflow-x: auto; } }
+@media (max-width: 768px) { .cart { grid-template-columns: minmax(0, 1fr); } .cart-table { display: block; overflow-x: auto; } }
 /* Checkout and orders */
 .checkout-customer { margin: 0; font-size: 14px; color: #666; }
 .checkout-alert { padding: 12px 16px; background: #fdecea; color: #b71c1c; border-radius: 4px; }
