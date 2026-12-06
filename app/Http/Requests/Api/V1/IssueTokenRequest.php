@@ -37,7 +37,7 @@ class IssueTokenRequest extends FormRequest
     {
         $this->ensureIsNotRateLimited();
 
-        $user = User::query()->where('email', $this->string('email')->trim()->value())->first();
+        $user = User::query()->where('email', $this->string('email')->trim()->lower()->value())->first();
 
         if ($user === null || ! Hash::check($this->string('password')->value(), $user->password)) {
             RateLimiter::hit($this->throttleKey());

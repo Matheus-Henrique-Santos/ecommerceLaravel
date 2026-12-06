@@ -44,7 +44,8 @@ class LoginRequest extends FormRequest
         $login = trim($this->string('login')->toString());
 
         if (str_contains($login, '@')) {
-            return ['email' => $login, 'password' => $this->string('password')->toString()];
+            // Sign up stores e-mails in lower case; PostgreSQL compares them case-sensitively.
+            return ['email' => Str::lower($login), 'password' => $this->string('password')->toString()];
         }
 
         return [

@@ -38,7 +38,10 @@ class DevUserSeeder extends Seeder
             return;
         }
 
+        // Also by e-mail: an account signed up as matheus@loja.test without a user
+        // name would otherwise break the unique e-mail index and stop the container.
         $user = User::query()->whereRaw('lower(username) = ?', [mb_strtolower(self::USERNAME)])->first()
+            ?? User::query()->where('email', self::EMAIL)->first()
             ?? new User;
 
         $user->forceFill([

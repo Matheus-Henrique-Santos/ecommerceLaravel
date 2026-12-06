@@ -73,3 +73,13 @@ it('does not rewrite the development login when seeded again', function () {
     expect($first->fresh()->password)->toBe($first->password)
         ->and($first->fresh()->updated_at->equalTo($first->updated_at))->toBeTrue();
 });
+
+it('adopts an existing account with the development e-mail instead of failing', function () {
+    app()['env'] = 'local';
+    $existing = User::factory()->create(['email' => DevUserSeeder::EMAIL]);
+
+    $this->seed(DevUserSeeder::class);
+
+    expect(devUsers())->toBe(1)
+        ->and(User::query()->where('username', DevUserSeeder::USERNAME)->sole()->id)->toBe($existing->id);
+});

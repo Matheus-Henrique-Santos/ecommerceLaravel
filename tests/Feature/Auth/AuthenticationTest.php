@@ -120,3 +120,12 @@ it('keeps user names unique regardless of case', function () {
     expect(fn () => User::factory()->create()->forceFill(['username' => 'MATHEUS'])->save())
         ->toThrow(UniqueConstraintViolationException::class);
 });
+
+it('accepts the e-mail in any case', function () {
+    $user = User::factory()->create(['email' => 'cliente@example.com']);
+
+    $this->post(route('login.store'), ['login' => 'Cliente@Example.COM', 'password' => 'password'])
+        ->assertRedirect(route('site.index'));
+
+    $this->assertAuthenticatedAs($user);
+});
