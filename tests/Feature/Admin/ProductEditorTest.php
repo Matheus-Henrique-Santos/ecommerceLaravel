@@ -177,3 +177,56 @@ it('re-checks permissions when saving', function () {
 
     expect(Product::query()->count())->toBe(0);
 });
+
+it('keeps sales made while the edit screen was open when the stock was not touched', function () {
+    $product = Product::factory()->for($this->category)->create(['stock' => 10]);
+
+    $editor = Livewire::actingAs($this->admin)
+        ->test(ProductEditor::class, ['product' => $product])
+        ->assertSet('form.stock', '10');
+
+    // A customer buys 3 units meanwhile.
+    Product::query()->whereKey($product->id)->decrement('stock', 3);
+
+    $editor->set('form.description', 'Só a descrição mudou.')
+        ->call('save')
+        ->assertHasNoErrors();
+
+    expect($product->refresh())
+        ->stock->toBe(7)
+        ->description->toBe('Só a descrição mudou.');
+});
+
+it('refuses a stock change based on a stale value and shows the current one', function () {
+    $product = Product::factory()->for($this->category)->create(['stock' => 10]);
+
+    $editor = Livewire::actingAs($this->admin)
+        ->test(ProductEditor::class, ['product' => $product]);
+
+    Product::query()->whereKey($product->id)->decrement('stock', 3);
+
+    $editor->set('form.stock', '15')
+        ->set('form.name', 'Nome novo')
+        ->call('save')
+        ->assertHasErrors('form.stock')
+        ->assertSet('form.stock', '7');
+
+    expect($product->refresh())->stock->toBe(7)->name->not->toBe('Nome novo');
+
+    // Saving again from the refreshed value goes through.
+    $editor->set('form.stock', '15')->call('save')->assertHasNoErrors();
+
+    expect($product->refresh()->stock)->toBe(15);
+});
+
+it('writes a stock change the admin made on an up-to-date screen', function () {
+    $product = Product::factory()->for($this->category)->create(['stock' => 10]);
+
+    Livewire::actingAs($this->admin)
+        ->test(ProductEditor::class, ['product' => $product])
+        ->set('form.stock', '4')
+        ->call('save')
+        ->assertHasNoErrors();
+
+    expect($product->refresh()->stock)->toBe(4);
+});

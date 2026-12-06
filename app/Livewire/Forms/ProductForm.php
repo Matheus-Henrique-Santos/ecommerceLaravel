@@ -5,9 +5,11 @@ namespace App\Livewire\Forms;
 use App\Models\Product;
 use App\Support\PriceInput;
 use Closure;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use Livewire\Form;
 use Throwable;
@@ -34,6 +36,13 @@ class ProductForm extends Form
 
     public string $stock = '0';
 
+    /**
+     * Stock shown when the edit screen opened. Sales and cancellations change
+     * the stock meanwhile, so it is only written when the admin changed it, and
+     * only if nobody else did in between (see persist()).
+     */
+    public ?int $originalStock = null;
+
     public bool $isActive = true;
 
     /** @var TemporaryUploadedFile|null */
@@ -48,6 +57,7 @@ class ProductForm extends Form
         $this->description = (string) $product->description;
         $this->price = PriceInput::fromCents($product->price_cents);
         $this->stock = (string) $product->stock;
+        $this->originalStock = $product->stock;
         $this->isActive = $product->is_active;
     }
 
@@ -70,22 +80,44 @@ class ProductForm extends Form
         $disk = Storage::disk(Product::IMAGE_DISK);
         $newImage = $this->image?->store(Product::IMAGE_DIRECTORY, Product::IMAGE_DISK) ?: null;
 
-        $product->fill([
-            'category_id' => (int) $this->categoryId,
-            'name' => $this->name,
-            'sku' => $this->sku,
-            'description' => trim((string) $this->description) ?: null,
-            'price_cents' => PriceInput::toCents($this->price),
-            'stock' => (int) $this->stock,
-            'is_active' => $this->isActive,
-        ]);
-
-        if ($newImage !== null) {
-            $product->image_path = $newImage;
-        }
-
         try {
-            $product->save();
+            DB::transaction(function () use ($product, $newImage): void {
+                $stockChanged = ! $product->exists || (int) $this->stock !== $this->originalStock;
+
+                if ($product->exists && $stockChanged) {
+                    $current = (int) Product::query()->whereKey($product->getKey())->lockForUpdate()->value('stock');
+
+                    if ($current !== $this->originalStock) {
+                        $this->stock = (string) $current;
+                        $this->originalStock = $current;
+
+                        throw ValidationException::withMessages([
+                            'form.stock' => "O estoque mudou para {$current} enquanto você editava (venda ou cancelamento). Confira o valor e salve de novo.",
+                        ]);
+                    }
+                }
+
+                $product->fill([
+                    'category_id' => (int) $this->categoryId,
+                    'name' => $this->name,
+                    'sku' => $this->sku,
+                    'description' => trim((string) $this->description) ?: null,
+                    'price_cents' => PriceInput::toCents($this->price),
+                    'is_active' => $this->isActive,
+                ]);
+
+                // Untouched stock is left to the database: a sale made while the
+                // screen was open must not be undone by saving the description.
+                if ($stockChanged) {
+                    $product->stock = (int) $this->stock;
+                }
+
+                if ($newImage !== null) {
+                    $product->image_path = $newImage;
+                }
+
+                $product->save();
+            });
         } catch (Throwable $exception) {
             if ($newImage !== null) {
                 $disk->delete($newImage);
@@ -99,6 +131,8 @@ class ProductForm extends Form
         }
 
         $this->product = $product;
+        $this->originalStock = $product->refresh()->stock;
+        $this->stock = (string) $this->originalStock;
         $this->image = null;
 
         return $product;
