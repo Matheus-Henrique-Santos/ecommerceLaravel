@@ -48,7 +48,7 @@ test('a visitor signs up, buys with a coupon and sees the payment approved', asy
     await shot(page, info, '06-product');
 
     await page.goto('/cart');
-    await expect(page.getByText('Smartphone Lite 64 GB')).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Smartphone Lite 64 GB', exact: true }).first()).toBeVisible();
     await shot(page, info, '07-cart');
 
     // Checkout needs an account: the guest cart is kept through sign up.
@@ -62,7 +62,7 @@ test('a visitor signs up, buys with a coupon and sees the payment approved', asy
     await expect(page).toHaveURL(/\/$/);
 
     await page.goto('/cart');
-    await expect(page.getByText('Smartphone Lite 64 GB')).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Smartphone Lite 64 GB', exact: true }).first()).toBeVisible();
     await page.getByRole('link', { name: 'Finalizar compra' }).click();
     await expect(page).toHaveURL(/\/checkout$/);
 
