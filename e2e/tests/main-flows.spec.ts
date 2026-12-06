@@ -68,7 +68,7 @@ test('a visitor signs up, buys with a coupon and sees the payment approved', asy
 
     await page.getByLabel('Cupom de desconto').fill('BEMVINDO10');
     await page.getByRole('button', { name: 'Aplicar' }).click();
-    await expect(page.getByText('Desconto')).toBeVisible();
+    await expect(page.getByText('Desconto', { exact: true })).toBeVisible();
 
     await page.getByLabel('CEP').fill('01310-100');
     await page.getByLabel('Estado').selectOption('SP');
