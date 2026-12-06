@@ -35,7 +35,7 @@
         </table>
         </div>
 
-        {{ $orders->links() }}
+        {{ $orders->links('pagination.store') }}
     @endif
 </main>
 @endsection

@@ -137,3 +137,15 @@ it('shows an empty state when nothing matches', function () {
         ->set('search', 'inexistente')
         ->assertSee('Nenhum produto encontrado');
 });
+
+it('renders the store pagination in Portuguese and pages through Livewire', function () {
+    Product::factory()->count(ProductCatalog::PER_PAGE + 1)->create();
+
+    Livewire::test(ProductCatalog::class)
+        ->assertSeeHtml('aria-label="Paginação"')
+        ->assertSee('Mostrando 1–'.ProductCatalog::PER_PAGE.' de '.(ProductCatalog::PER_PAGE + 1))
+        ->assertSee('Próxima')
+        ->assertDontSee('Showing')
+        ->call('nextPage', 'page')
+        ->assertSee('Mostrando '.(ProductCatalog::PER_PAGE + 1).'–'.(ProductCatalog::PER_PAGE + 1));
+});

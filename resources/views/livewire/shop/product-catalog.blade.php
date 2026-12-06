@@ -49,5 +49,5 @@
         @endforeach
     </div>
 
-    {{ $products->links() }}
+    {{ $products->links('pagination.store') }}
 </section>

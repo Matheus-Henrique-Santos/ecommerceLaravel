@@ -498,3 +498,13 @@ footer .color-gray-text .footer-title {
    keeps absolutely positioned children (.sr-only labels) inside it, otherwise they escape
    the scroll box and still widen the page. */
 .table-scroll { position: relative; max-width: 100%; overflow-x: auto; }
+
+/* Pagination (resources/views/pagination/store.blade.php) */
+.pagination { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin: 24px 0; font-size: 14px; }
+.pagination-summary { margin: 0; color: #616161; }
+.pagination ul { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; margin: 0; padding: 0; }
+.pagination a, .pagination span { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; padding: 0 12px; border-radius: 6px; }
+.pagination a { background: #f9f1e7; color: #3a3a3a; text-decoration: none; }
+.pagination a:hover, .pagination a:focus-visible { background: #b88e2f; color: #fff; }
+.pagination [aria-current="page"] { background: #b88e2f; color: #fff; font-weight: 600; }
+.pagination [aria-disabled="true"] { color: #9e9e9e; }
