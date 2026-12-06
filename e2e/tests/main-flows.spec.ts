@@ -1,0 +1,142 @@
+import { expect, test } from '@playwright/test';
+import { artisan, DEV_LOGIN, expectNoServerError, shot, signIn, uniqueSuffix } from './helpers';
+
+test.describe.configure({ mode: 'serial' });
+
+test('the development login opens the back office and an admin creates a product', async ({ page }, info) => {
+    await signIn(page, DEV_LOGIN.username, DEV_LOGIN.password);
+    await expect(page).toHaveURL(/\/admin$/);
+    await expect(page.getByRole('heading', { name: 'Painel administrativo' })).toBeVisible();
+    await shot(page, info, '01-admin-dashboard');
+
+    await page.getByRole('link', { name: 'Gerenciar produtos' }).click();
+    await expect(page.getByRole('heading', { name: 'Produtos', exact: true })).toBeVisible();
+    await shot(page, info, '02-admin-products');
+
+    const sku = `E2E-${uniqueSuffix()}`.toUpperCase().slice(0, 20);
+    await page.goto('/admin/produtos/novo');
+    await page.getByLabel('Nome').fill(`Cadeira Ergonômica ${sku}`);
+    const category = page.getByLabel('Categoria');
+    const firstCategory = await category.locator('option').nth(1).getAttribute('value');
+    await category.selectOption(firstCategory ?? '');
+    await page.getByLabel('SKU').fill(sku);
+    await page.getByLabel('Preço (R$)').fill('1.299,90');
+    await page.getByLabel('Estoque').fill('7');
+    await page.getByLabel('Descrição').fill('Criada pelo teste de ponta a ponta.');
+    await shot(page, info, '03-admin-product-form');
+    await page.getByRole('button', { name: 'Salvar' }).click();
+
+    await expect(page).toHaveURL(/\/admin\/produtos$/);
+    await expect(page.getByText(`Cadeira Ergonômica ${sku}`)).toBeVisible();
+    await expectNoServerError(page);
+});
+
+test('a visitor signs up, buys with a coupon and sees the payment approved', async ({ page }, info) => {
+    await page.goto('/');
+    await expectNoServerError(page);
+    await shot(page, info, '04-home');
+
+    await page.goto('/shop');
+    await expect(page.locator('a[href*="/produto/"]').first()).toBeVisible();
+    await shot(page, info, '05-shop');
+
+    await page.goto('/produto/smartphone-lite-64-gb');
+    await expect(page.getByRole('heading', { name: 'Smartphone Lite 64 GB' })).toBeVisible();
+    await page.getByLabel('Quantidade').fill('2');
+    await page.getByRole('button', { name: 'Adicionar ao carrinho' }).click();
+    await expect(page.getByRole('status')).toContainText(/carrinho/i);
+    await shot(page, info, '06-product');
+
+    await page.goto('/cart');
+    await expect(page.getByText('Smartphone Lite 64 GB')).toBeVisible();
+    await shot(page, info, '07-cart');
+
+    // Checkout needs an account: the guest cart is kept through sign up.
+    await page.goto('/cadastro');
+    const email = `cliente-${uniqueSuffix()}@example.com`;
+    await page.getByLabel('Nome').fill('Cliente E2E');
+    await page.getByLabel('E-mail').fill(email);
+    await page.getByLabel('Senha', { exact: true }).fill('SenhaForte123');
+    await page.getByLabel(/Confirm/).fill('SenhaForte123');
+    await page.getByRole('button', { name: 'Cadastrar' }).click();
+    await expect(page).toHaveURL(/\/$/);
+
+    await page.goto('/cart');
+    await expect(page.getByText('Smartphone Lite 64 GB')).toBeVisible();
+    await page.getByRole('link', { name: 'Finalizar compra' }).click();
+    await expect(page).toHaveURL(/\/checkout$/);
+
+    await page.getByLabel('Cupom de desconto').fill('BEMVINDO10');
+    await page.getByRole('button', { name: 'Aplicar' }).click();
+    await expect(page.getByText('Desconto')).toBeVisible();
+
+    await page.getByLabel('CEP').fill('01310-100');
+    await page.getByLabel('Estado').selectOption('SP');
+    await page.getByLabel('Endereço').fill('Avenida Paulista');
+    await page.getByLabel('Número').fill('1000');
+    await page.getByLabel('Bairro').fill('Bela Vista');
+    await page.getByLabel('Cidade').fill('São Paulo');
+    await shot(page, info, '08-checkout');
+    await page.getByRole('button', { name: 'Confirmar pedido' }).click();
+
+    await expect(page).toHaveURL(/\/pedidos\//);
+    const heading = page.getByRole('heading', { name: /^Pedido / });
+    await expect(heading).toBeVisible();
+    await expect(page.getByText('Aguardando pagamento').first()).toBeVisible();
+    await shot(page, info, '09-order-placed');
+
+    const number = ((await heading.textContent()) ?? '').replace('Pedido', '').trim();
+    expect(number).not.toBe('');
+
+    // Signed webhook through the real endpoint, processed by the queue worker.
+    artisan('payments:simulate', number);
+    await expect(async () => {
+        await page.reload();
+        await expect(page.getByText('Pago', { exact: true }).first()).toBeVisible({ timeout: 1_000 });
+    }).toPass({ timeout: 30_000 });
+    await expect(page.getByText('Aprovado').first()).toBeVisible();
+    await shot(page, info, '10-order-paid');
+
+    await page.goto('/pedidos');
+    await expect(page.getByRole('link', { name: number })).toBeVisible();
+    await shot(page, info, '11-my-orders');
+});
+
+test('wrong password is refused with a message next to the field', async ({ page }, info) => {
+    await signIn(page, DEV_LOGIN.username, 'errada');
+    await expect(page).toHaveURL(/\/entrar$/);
+    await expect(page.locator('.form-error').first()).toBeVisible();
+    await shot(page, info, '12-login-error');
+});
+
+test('API answers the catalog and refuses orders without a token', async ({ request }) => {
+    const products = await request.get('/api/v1/products');
+    expect(products.ok()).toBeTruthy();
+    expect((await products.json()).data.length).toBeGreaterThan(0);
+
+    const orders = await request.get('/api/v1/orders', { headers: { Accept: 'application/json' } });
+    expect(orders.status()).toBe(401);
+
+    const token = await request.post('/api/v1/auth/tokens', {
+        data: { email: 'cliente@example.com', password: 'password', device_name: 'e2e' },
+    });
+    expect(token.ok()).toBeTruthy();
+    const { token: bearer } = await token.json();
+
+    const mine = await request.get('/api/v1/orders', { headers: { Authorization: `Bearer ${bearer}`, Accept: 'application/json' } });
+    expect(mine.ok()).toBeTruthy();
+});
+
+test('storefront, cart and back office on a phone @mobile', async ({ page }, info) => {
+    await page.goto('/shop');
+    await expect(page.locator('a[href*="/produto/"]').first()).toBeVisible();
+    await shot(page, info, '13-shop');
+
+    await page.locator('a[href*="/produto/"]').first().click();
+    await shot(page, info, '14-product');
+
+    await signIn(page, DEV_LOGIN.username, DEV_LOGIN.password);
+    await expect(page).toHaveURL(/\/admin$/);
+    await page.goto('/admin/produtos');
+    await shot(page, info, '15-admin-products');
+});
