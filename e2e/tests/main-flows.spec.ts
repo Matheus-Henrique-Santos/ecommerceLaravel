@@ -27,7 +27,7 @@ test('the development login opens the back office and an admin creates a product
     await page.getByRole('button', { name: 'Salvar' }).click();
 
     await expect(page).toHaveURL(/\/admin\/produtos$/);
-    await expect(page.getByText(`Cadeira Ergonômica ${sku}`)).toBeVisible();
+    await expect(page.getByRole('cell', { name: `Cadeira Ergonômica ${sku}` })).toBeVisible();
     await expectNoServerError(page);
 });
 
