@@ -3,6 +3,7 @@
         <p class="cart-empty">Seu carrinho está vazio.</p>
         <a class="admin-button" href="{{ route('site.shop') }}">Continuar comprando</a>
     @else
+        <div class="table-scroll">
         <table class="cart-table">
             <thead>
                 <tr>
@@ -43,6 +44,7 @@
                 @endforeach
             </tbody>
         </table>
+        </div>
 
         <aside class="cart-summary">
             <h2>Resumo</h2>

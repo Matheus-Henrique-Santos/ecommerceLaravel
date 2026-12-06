@@ -11,6 +11,8 @@
         <a class="admin-button" href="{{ route('admin.products.create') }}">Novo produto</a>
     </div>
 
+    <div class="table-scroll">
+
     <table class="admin-table">
         <thead>
             <tr>
@@ -56,6 +58,8 @@
             @endforelse
         </tbody>
     </table>
+
+    </div>
 
     {{ $products->links() }}
 </section>
