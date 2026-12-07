@@ -14,6 +14,10 @@ use Illuminate\Http\Request;
  * Receives gateway notifications: verifies the signature, stores the event
  * once (unique gateway + event id) and hands it to the queue. Duplicates are
  * acknowledged with 202 too, so the provider stops retrying.
+ *
+ * A redelivered event that was never processed (its job exhausted the
+ * retries, or the queue lost it) is queued again: the handler locks the
+ * event and skips it once processed, so this cannot apply it twice.
  */
 class PaymentWebhookController extends Controller
 {
@@ -29,7 +33,7 @@ class PaymentWebhookController extends Controller
 
         $event = PaymentWebhookEvent::record($gateway->name(), $notification);
 
-        if ($event->wasRecentlyCreated) {
+        if (! $event->isProcessed()) {
             ProcessPaymentWebhook::dispatch($event);
         }
 
