@@ -215,7 +215,12 @@ jobs:
       - name: Queue worker is running
         run: |
           docker compose exec -T queue php artisan queue:monitor database:default
-          test "$(docker compose ps --status running --services | sort | tr '\n' ' ')" = "app mailpit postgres queue "
+          test "$(docker compose ps --status running --services | sort | tr '\n' ' ')" = "app mailpit postgres queue scheduler "
+
+      - name: Scheduler knows the unpaid-order expiry
+        run: |
+          docker compose exec -T scheduler php artisan schedule:list | grep -q 'orders:expire-pending'
+          docker compose exec -T app php artisan orders:expire-pending
 
       - name: dev.sh status, then down, then status reports the app is gone
         run: |

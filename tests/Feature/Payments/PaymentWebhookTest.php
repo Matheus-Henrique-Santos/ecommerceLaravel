@@ -39,15 +39,44 @@ it('stores a verified event and queues it for processing', function () {
     Queue::assertPushed(ProcessPaymentWebhook::class, fn ($job) => $job->event->is($event));
 });
 
-it('acknowledges a redelivered event without queueing it again', function () {
+it('acknowledges a redelivered event without queueing it again once processed', function () {
+    $webhook = $this->gateway->makeWebhook($this->payment->reference, PaymentStatus::Approved, $this->payment->amount_cents, 'evt_1');
+
+    postWebhook($webhook)->assertStatus(202);
+    expect(PaymentWebhookEvent::sole()->isProcessed())->toBeTrue();
+
+    Queue::fake();
+    postWebhook($webhook)->assertStatus(202)->assertJson(['duplicate' => true]);
+
+    expect(PaymentWebhookEvent::count())->toBe(1);
+    Queue::assertNothingPushed();
+});
+
+it('queues a redelivered event again when its job never finished', function () {
     Queue::fake();
     $webhook = $this->gateway->makeWebhook($this->payment->reference, PaymentStatus::Approved, $this->payment->amount_cents, 'evt_1');
 
     postWebhook($webhook)->assertStatus(202);
+    // the first job exhausted its retries (or the worker lost it): the event is still unprocessed
     postWebhook($webhook)->assertStatus(202)->assertJson(['duplicate' => true]);
 
     expect(PaymentWebhookEvent::count())->toBe(1);
-    Queue::assertPushed(ProcessPaymentWebhook::class, 1);
+    Queue::assertPushed(ProcessPaymentWebhook::class, 2);
+});
+
+it('applies a redelivered event only once even when both jobs run', function () {
+    $webhook = $this->gateway->makeWebhook($this->payment->reference, PaymentStatus::Approved, $this->payment->amount_cents, 'evt_1');
+    Queue::fake();
+    postWebhook($webhook)->assertStatus(202);
+    postWebhook($webhook)->assertStatus(202);
+
+    $jobs = Queue::pushed(ProcessPaymentWebhook::class);
+    expect($jobs)->toHaveCount(2);
+    $jobs->each(fn (ProcessPaymentWebhook $job) => app()->call([$job, 'handle']));
+
+    expect($this->payment->fresh()->status)->toBe(PaymentStatus::Approved)
+        ->and($this->payment->order->fresh()->status)->toBe(OrderStatus::Paid)
+        ->and(PaymentWebhookEvent::sole()->outcome)->toBe('approved');
 });
 
 it('rejects requests with an invalid signature', function () {
