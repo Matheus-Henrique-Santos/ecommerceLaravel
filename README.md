@@ -111,6 +111,7 @@ migra, semeia e espera o healthcheck. No WSL, clone dentro do Linux (`~/...`), n
 |------------|--------------------------------------------------------------------------|
 | `app`      | loja; roda migrations e seed na subida                                   |
 | `queue`    | `queue:work` processando webhooks e e-mails; só sobe com o app saudável  |
+| `scheduler`| `schedule:work`: a cada 5 min cancela pedidos não pagos há mais de `PENDING_ORDER_TTL_MINUTES` (30) e devolve o estoque |
 | `postgres` | PostgreSQL 16 com volume persistente (`127.0.0.1:5450`)                  |
 | `mailpit`  | caixa de e-mails                                                         |
 
