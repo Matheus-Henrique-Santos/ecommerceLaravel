@@ -30,6 +30,12 @@ use Illuminate\Support\Facades\DB;
  *
  * OrderPlaced is raised from inside the transaction but only delivered
  * once it commits, so a failed checkout never sends a confirmation.
+ *
+ * Checkouts of the same customer are serialized by locking their user row
+ * first; the cart is read and emptied inside that lock. A checkout token
+ * (one per opened checkout page) makes a repeated submission return the
+ * order it already created, so a double click or a second tab can never
+ * place the cart twice nor take the stock twice.
  */
 final class PlaceOrder
 {
@@ -39,6 +45,9 @@ final class PlaceOrder
      * When given, `$expectedTotal` is the total (after discount) the customer
      * confirmed; the order is refused if it changed in the meantime.
      *
+     * When `$checkoutToken` was already used by this customer, the existing
+     * order is returned untouched (its `wasRecentlyCreated` is false).
+     *
      * @throws CheckoutException
      * @throws CouponException
      */
@@ -47,15 +56,29 @@ final class PlaceOrder
         ShippingAddress $address,
         ?Money $expectedTotal = null,
         ?string $couponCode = null,
+        ?string $checkoutToken = null,
     ): Order {
-        /** @var Collection<int, CartLine> $lines */
-        $lines = $this->cart->lines()->keyBy(fn (CartLine $line) => $line->product->id);
+        $order = DB::transaction(function () use ($customer, $address, $expectedTotal, $couponCode, $checkoutToken): Order {
+            User::query()->whereKey($customer->id)->lockForUpdate()->first();
 
-        if ($lines->isEmpty()) {
-            throw CheckoutException::emptyCart();
-        }
+            if ($checkoutToken !== null) {
+                $existing = Order::query()
+                    ->where('user_id', $customer->id)
+                    ->where('checkout_token', $checkoutToken)
+                    ->first();
 
-        $order = DB::transaction(function () use ($customer, $address, $expectedTotal, $couponCode, $lines): Order {
+                if ($existing !== null) {
+                    return $existing;
+                }
+            }
+
+            /** @var Collection<int, CartLine> $lines */
+            $lines = $this->cart->lines()->keyBy(fn (CartLine $line) => $line->product->id);
+
+            if ($lines->isEmpty()) {
+                throw CheckoutException::emptyCart();
+            }
+
             $products = $this->lockProducts($lines->keys()->all());
 
             $items = $lines->map(function (CartLine $line) use ($products): array {
@@ -106,6 +129,7 @@ final class PlaceOrder
             $order = new Order;
             $order->forceFill([
                 'number' => Order::generateNumber(),
+                'checkout_token' => $checkoutToken,
                 'user_id' => $customer->id,
                 'status' => OrderStatus::Pending,
                 'coupon_id' => $coupon?->id,
@@ -123,10 +147,10 @@ final class PlaceOrder
 
             OrderPlaced::dispatch($order);
 
+            $this->cart->clear();
+
             return $order;
         });
-
-        $this->cart->clear();
 
         return $order->load('items');
     }

@@ -144,3 +144,37 @@ it('does not allow deleting a customer who has orders', function () {
 
     expect(fn () => $this->customer->delete())->toThrow(QueryException::class);
 });
+
+it('returns the same order when the checkout token is submitted again', function () {
+    $product = Product::factory()->create(['price_cents' => 10_000, 'stock' => 5]);
+    app(CartService::class)->add($product, 2);
+    $token = '0b9d6a52-6a43-4d61-9a1e-6f3c0d0e7f11';
+
+    $first = app(PlaceOrder::class)->handle($this->customer, $this->address, null, null, $token);
+
+    // The cart is empty now; without the token this would be "carrinho vazio".
+    $again = app(PlaceOrder::class)->handle($this->customer, $this->address, null, null, $token);
+
+    expect($again->id)->toBe($first->id)
+        ->and($first->wasRecentlyCreated)->toBeTrue()
+        ->and($again->wasRecentlyCreated)->toBeFalse()
+        ->and(Order::query()->count())->toBe(1)
+        ->and($product->fresh()->stock)->toBe(3);
+});
+
+it('does not reuse another customer order through its checkout token', function () {
+    $product = Product::factory()->create(['stock' => 5]);
+    app(CartService::class)->add($product);
+    $token = '7a4b8f0e-2c1d-4e5f-8a9b-0c1d2e3f4a5b';
+    app(PlaceOrder::class)->handle($this->customer, $this->address, null, null, $token);
+
+    $other = User::factory()->create();
+    $this->actingAs($other);
+    app(CartService::class)->add($product);
+
+    expect(fn () => app(PlaceOrder::class)->handle($other, $this->address, null, null, $token))
+        ->toThrow(QueryException::class);
+
+    expect(Order::query()->where('user_id', $other->id)->count())->toBe(0)
+        ->and($product->fresh()->stock)->toBe(4);
+});
