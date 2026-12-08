@@ -4,6 +4,7 @@ use App\Cart\CartService;
 use App\Livewire\Cart\CartPage;
 use App\Livewire\Checkout\CheckoutPage;
 use App\Models\Order;
+use App\Models\Payment;
 use App\Models\Product;
 use App\Models\User;
 use Livewire\Livewire;
@@ -143,4 +144,44 @@ it('hides the checkout link while a line exceeds the stock', function () {
     Livewire::test(CartPage::class)
         ->assertDontSee(route('checkout'))
         ->assertSee('Ajuste as quantidades acima do estoque para finalizar a compra.');
+});
+
+it('places a single order when the same checkout is submitted twice', function () {
+    $this->actingAs($this->customer);
+    $product = Product::factory()->create(['price_cents' => 45_000, 'stock' => 5]);
+    app(CartService::class)->add($product, 2);
+
+    $component = fillAddress(Livewire::test(CheckoutPage::class));
+    $component->call('placeOrder')->assertHasNoErrors();
+    $order = Order::query()->sole();
+
+    // Double click: the same page (same checkout token) submits again.
+    $component->call('placeOrder')
+        ->assertHasNoErrors()
+        ->assertRedirect(route('orders.show', $order));
+
+    expect(Order::query()->count())->toBe(1)
+        ->and(Payment::query()->count())->toBe(1)
+        ->and($product->fresh()->stock)->toBe(3);
+});
+
+it('sends a second tab to the order its cart already became', function () {
+    $this->actingAs($this->customer);
+    $product = Product::factory()->create(['stock' => 5]);
+    app(CartService::class)->add($product, 2);
+
+    $firstTab = fillAddress(Livewire::test(CheckoutPage::class));
+    $secondTab = fillAddress(Livewire::test(CheckoutPage::class));
+
+    $firstTab->call('placeOrder')->assertHasNoErrors();
+    $order = Order::query()->sole();
+
+    $secondTab->call('placeOrder')
+        ->assertHasNoErrors()
+        ->assertRedirect(route('orders.show', $order));
+
+    expect(Order::query()->count())->toBe(1)
+        ->and(Payment::query()->count())->toBe(1)
+        ->and($product->fresh()->stock)->toBe(3)
+        ->and(session('status'))->toBe("Seu carrinho já foi finalizado no pedido {$order->number}.");
 });
