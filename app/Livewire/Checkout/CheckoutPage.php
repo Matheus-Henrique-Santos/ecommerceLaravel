@@ -12,7 +12,9 @@ use App\Orders\PlaceOrder;
 use App\Orders\ShippingAddress;
 use App\Payments\StartPayment;
 use App\ValueObjects\Money;
+use App\Models\Order;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Str;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
 
@@ -23,6 +25,10 @@ use Livewire\Component;
  *
  * Coupons are checked when applied (for immediate feedback) and again by
  * PlaceOrder under lock, which is the check that counts.
+ *
+ * Each opened page gets a checkout token: submitting it again returns the
+ * order already created (no second order, payment or stock movement). A
+ * second tab whose cart was already turned into an order is sent to it.
  */
 class CheckoutPage extends Component
 {
@@ -36,8 +42,19 @@ class CheckoutPage extends Component
     #[Locked]
     public ?string $appliedCoupon = null;
 
+    #[Locked]
+    public string $checkoutToken = '';
+
+    /**
+     * How far back an order counts as "the one this cart just became" when a
+     * stale tab submits an empty cart.
+     */
+    private const RECENT_ORDER_MINUTES = 15;
+
     public function mount(CartService $cart): void
     {
+        $this->checkoutToken = (string) Str::uuid();
+
         if ($cart->lines()->isEmpty()) {
             $this->redirectRoute('site.cart');
 
@@ -92,6 +109,7 @@ class CheckoutPage extends Component
                 $address,
                 Money::fromCents($this->expectedTotalCents),
                 $this->appliedCoupon,
+                $this->checkoutToken,
             );
         } catch (CouponException $e) {
             // The coupon stopped being valid (expired, limit reached, cart
@@ -103,8 +121,22 @@ class CheckoutPage extends Component
 
             return;
         } catch (CheckoutException $e) {
+            if ($cart->lines()->isEmpty() && ($recent = $this->recentOrder()) !== null) {
+                session()->flash('status', "Seu carrinho já foi finalizado no pedido {$recent->number}.");
+                $this->redirectRoute('orders.show', $recent);
+
+                return;
+            }
+
             $this->expectedTotalCents = $this->summary($cart)['total']->cents;
             $this->addError('checkout', $e->getMessage());
+
+            return;
+        }
+
+        if (! $order->wasRecentlyCreated) {
+            session()->flash('status', "O pedido {$order->number} já tinha sido registrado.");
+            $this->redirectRoute('orders.show', $order);
 
             return;
         }
@@ -146,6 +178,16 @@ class CheckoutPage extends Component
             'total' => $subtotal->subtract($discount),
             'coupon' => $coupon,
         ];
+    }
+
+    private function recentOrder(): ?Order
+    {
+        return Order::query()
+            ->where('user_id', $this->customer()->id)
+            ->where('placed_at', '>=', now()->subMinutes(self::RECENT_ORDER_MINUTES))
+            ->latest('placed_at')
+            ->latest('id')
+            ->first();
     }
 
     private function customer(): User

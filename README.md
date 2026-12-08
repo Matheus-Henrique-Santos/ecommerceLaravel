@@ -322,6 +322,10 @@ tests/Unit             testes unitários e regras de arquitetura (Pest arch)
   mesmos produtos esperarem um pelo outro em vez de entrar em deadlock), revalida disponibilidade e
   estoque nas linhas travadas, baixa o estoque e grava `Order`/`OrderItem`. Qualquer falha desfaz tudo
   (estoque, pedido e itens) e o carrinho continua intacto. A última unidade nunca é vendida duas vezes.
+- **Sem pedido duplicado:** os checkouts de um mesmo cliente são serializados pela trava da linha do
+  usuário, e o carrinho é lido e esvaziado dentro dela. Cada tela de checkout aberta recebe um token
+  (`orders.checkout_token`, único): duplo clique ou reenvio devolve o pedido já criado, sem segundo
+  pagamento nem nova baixa de estoque; uma segunda aba com o carrinho já finalizado é levada ao pedido.
 - **Snapshot de preço no pedido:** cada `OrderItem` copia nome, SKU e preço unitário do momento da
   compra; editar, desativar ou excluir o produto depois não altera pedidos antigos.
 - **Total confirmado pelo cliente:** a tela de checkout envia o total que o cliente viu; se o preço
