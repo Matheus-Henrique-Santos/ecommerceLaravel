@@ -109,7 +109,7 @@ migra, semeia e espera o healthcheck. No WSL, clone dentro do Linux (`~/...`), n
 
 | Serviço    | Função                                                                   |
 |------------|--------------------------------------------------------------------------|
-| `app`      | loja; roda migrations e seed na subida                                   |
+| `app`      | loja; roda migrations e seed na subida (o seed só cria o que falta: preço, estoque e exclusões feitos no admin sobrevivem ao restart) |
 | `queue`    | `queue:work` processando webhooks e e-mails; só sobe com o app saudável  |
 | `scheduler`| `schedule:work`: a cada 5 min cancela pedidos não pagos há mais de `PENDING_ORDER_TTL_MINUTES` (30) e devolve o estoque |
 | `postgres` | PostgreSQL 16 com volume persistente (`127.0.0.1:5450`)                  |
@@ -240,7 +240,7 @@ resources/views/errors página 404 no layout da loja
 resources/views/mail   templates Markdown dos e-mails, com resumo do pedido compartilhado
 routes/web.php         rotas públicas, de autenticação, webhook de pagamento e o grupo /admin
 routes/api.php         API REST v1 (prefixo /api/v1)
-Dockerfile, compose.yaml  imagem PHP 8.3 e stack local (app, fila, PostgreSQL, Mailpit)
+Dockerfile, compose.yaml  imagem PHP 8.3 (alvo dev para a stack local; estágio final production com --no-dev) e stack local (app, fila, PostgreSQL, Mailpit)
 docker/entrypoint.sh   chave da aplicação, migrations e seed na subida do container
 phpstan.neon           configuração do Larastan (nível 6)
 docs/openapi.json      especificação OpenAPI 3.1 da API, verificada por teste contra as rotas
@@ -312,8 +312,8 @@ tests/Unit             testes unitários e regras de arquitetura (Pest arch)
   lança `CartException` (mensagem pronta para o usuário) se ele não estiver à venda, se a quantidade
   passar do estoque ou do limite de 99 por item. Os componentes Livewire só exibem o erro.
 - **Merge do carrinho no login:** o listener `MergeGuestCart` (evento `Login`, que também dispara no
-  cadastro) soma as quantidades do visitante às já salvas para o cliente, limitando ao estoque e
-  descartando itens indisponíveis; o carrinho da sessão é esvaziado antes, então o merge nunca roda
+  cadastro) soma as quantidades do visitante às já salvas para o cliente, limitando ao estoque e ao
+  mesmo limite de 99 por item, e descartando itens indisponíveis; o carrinho da sessão é esvaziado antes, então o merge nunca roda
   duas vezes.
 - **Contador no header por evento:** `AddToCart` e a página do carrinho disparam `cart-updated`, e o
   `CartCounter` do layout se atualiza sem recarregar a página.
@@ -341,7 +341,9 @@ tests/Unit             testes unitários e regras de arquitetura (Pest arch)
 - **Pagamento atrás de um contrato:** `App\Payments\PaymentGateway` tem só três operações (`name`,
   `createCharge`, `parseWebhook`) e é resolvido pelo container a partir de `config/payments.php`;
   trocar de provedor é escrever um driver novo, sem tocar em pedido, controller ou job. O driver
-  `fake` cria cobranças localmente e segue o mesmo protocolo de um provedor real.
+  `fake` cria cobranças localmente e segue o mesmo protocolo de um provedor real; com
+  `APP_ENV=production` ele é recusado (`FakeGatewayInProduction`): a aplicação web não sobe e nenhum
+  job ou comando consegue resolvê-lo, para que pagamento simulado nunca aprove pedido de verdade.
 - **Webhook autenticado por HMAC:** o corpo bruto é assinado com HMAC-SHA256 (`X-Signature:
   sha256=...`) e comparado com `hash_equals` (tempo constante). Sem segredo configurado nenhum webhook
   é aceito (fail closed); assinatura inválida responde 401 e payload desconhecido, 400. A rota fica

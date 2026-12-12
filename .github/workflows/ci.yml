@@ -236,6 +236,47 @@ jobs:
         if: always()
         run: docker compose down -v
 
+  production-image:
+    name: Production image (--no-dev, fake gateway refused)
+    runs-on: ubuntu-latest
+    env:
+      KEY: base64:e+hL6+XQDVykRURCNXZqaJFSHDgRxXmDxGg0oecpHhk=
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the final stage (default target)
+        run: docker build -t ecommerce-laravel:prod .
+
+      - name: No development packages in the image
+        run: |
+          docker run --rm --entrypoint php ecommerce-laravel:prod -r '
+            foreach (["pestphp", "fakerphp", "larastan", "mockery", "laravel/pint", "laravel/pail"] as $dir) {
+                if (file_exists("vendor/$dir")) { fwrite(STDERR, "vendor/$dir is in the production image\n"); exit(1); }
+            }
+            echo "ok\n";'
+
+      - name: Boots outside production, refuses the fake gateway in production
+        run: |
+          run() {
+            docker run -d --name "$1" -p "127.0.0.1:$2:8000" -e APP_ENV="$1" -e APP_KEY="$KEY" \
+              -e APP_DEBUG=false -e LOG_CHANNEL=stderr -e SESSION_DRIVER=array -e CACHE_STORE=array \
+              -e PAYMENT_GATEWAY=fake ecommerce-laravel:prod > /dev/null
+          }
+          code() { curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$1/up"; }
+          run staging 8091
+          run production 8092
+          for _ in $(seq 1 30); do
+            [ "$(code 8091)" = 200 ] && [ "$(code 8092)" != 000 ] && break
+            sleep 1
+          done
+          echo "staging: $(code 8091)  production: $(code 8092)"
+          test "$(code 8091)" = 200
+          test "$(code 8092)" = 500
+
+      - name: Logs on failure
+        if: failure()
+        run: docker logs staging; docker logs production
+
   e2e:
     name: End-to-end (Playwright on the Docker stack)
     runs-on: ubuntu-latest

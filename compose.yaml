@@ -9,7 +9,11 @@
 name: ecommerce-laravel
 
 x-app: &app
-  build: .
+  # Alvo "dev" do Dockerfile: o seed de demonstração precisa das dependências de
+  # desenvolvimento. O estágio final ("production") é instalado com --no-dev.
+  build:
+    context: .
+    target: dev
   image: ecommerce-laravel:local
   restart: unless-stopped
   volumes:

@@ -1,5 +1,6 @@
 <?php
 
+use App\Cart\CartService;
 use App\Cart\SessionCartStore;
 use App\Models\Cart;
 use App\Models\Product;
@@ -76,4 +77,16 @@ it('does not touch the customer cart when the guest cart is empty', function () 
     signIn($user);
 
     $this->assertDatabaseCount('carts', 0);
+});
+
+it('never leaves more than the per-product limit in the cart after the merge', function () {
+    $user = User::factory()->create();
+    $cable = Product::factory()->create(['stock' => 500]);
+    Cart::query()->create(['user_id' => $user->id])->items()->create(['product_id' => $cable->id, 'quantity' => 80]);
+
+    $this->withSession([SessionCartStore::KEY => [$cable->id => 50]]);
+    signIn($user);
+
+    expect($user->cart->items()->where('product_id', $cable->id)->value('quantity'))
+        ->toBe(CartService::MAX_QUANTITY);
 });

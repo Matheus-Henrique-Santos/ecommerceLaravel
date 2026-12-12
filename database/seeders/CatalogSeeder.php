@@ -10,6 +10,11 @@ use Illuminate\Support\Str;
 /**
  * Demo catalog for local development. Idempotent: running it twice keeps
  * a single copy of each category and product (matched by slug / SKU).
+ *
+ * The Docker entrypoint seeds on every start, so the seeder only creates what
+ * is missing: a price, stock or name changed in the back office survives a
+ * restart, and a product or category deleted there (soft delete) stays deleted
+ * instead of breaking the unique SKU / slug and stopping the container.
  */
 class CatalogSeeder extends Seeder
 {
@@ -36,13 +41,13 @@ class CatalogSeeder extends Seeder
     public function run(): void
     {
         foreach (self::CATALOG as $categoryName => $products) {
-            $category = Category::firstOrCreate(
+            $category = Category::withTrashed()->firstOrCreate(
                 ['slug' => Str::slug($categoryName)],
                 ['name' => $categoryName, 'is_active' => true],
             );
 
             foreach ($products as $product) {
-                Product::updateOrCreate(
+                Product::withTrashed()->firstOrCreate(
                     ['sku' => $product['sku']],
                     [...$product, 'category_id' => $category->id, 'is_active' => true],
                 );

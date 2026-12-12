@@ -122,8 +122,9 @@ class CartService
 
     /**
      * Moves the guest cart into the customer's persistent cart. Quantities of
-     * the same product are summed and capped at the available stock, and the
-     * guest cart is emptied so the merge never runs twice.
+     * the same product are summed and capped at the available stock and at
+     * MAX_QUANTITY (the same limit add() and update() enforce), and the guest
+     * cart is emptied so the merge never runs twice.
      */
     public function mergeGuestCartInto(User $user): void
     {
@@ -142,6 +143,7 @@ class CartService
             $quantity = min(
                 ($existing[$line->product->id] ?? 0) + $line->quantity,
                 $line->product->stock,
+                self::MAX_QUANTITY,
             );
 
             if ($quantity > 0) {

@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Models\User;
+use App\Payments\FakeGatewayInProduction;
 use App\Payments\FakePaymentGateway;
 use App\Payments\PaymentGateway;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -25,6 +26,8 @@ class AppServiceProvider extends ServiceProvider
             $config = $app->make('config');
             $driver = (string) $config->get('payments.default');
 
+            self::ensurePaymentGatewayAllowed($driver, $app->isProduction());
+
             return match ($driver) {
                 'fake' => new FakePaymentGateway((string) $config->get('payments.gateways.fake.webhook_secret')),
                 default => throw new InvalidArgumentException("Unsupported payment gateway [{$driver}]."),
@@ -37,6 +40,14 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        // Fail on start-up rather than on the first checkout. Console commands are
+        // left out so the image build (package:discover, no environment yet) and
+        // maintenance commands still run; jobs and commands that actually touch the
+        // gateway are refused when it is resolved (register() above).
+        if (! $this->app->runningInConsole()) {
+            self::ensurePaymentGatewayAllowed((string) config('payments.default'), $this->app->isProduction());
+        }
+
         Gate::define('access-admin', fn (User $user): bool => $user->isAdmin());
 
         // Authenticated clients are limited per account, anonymous ones per IP.
@@ -46,5 +57,15 @@ class AppServiceProvider extends ServiceProvider
         Password::defaults(fn () => $this->app->isProduction()
             ? Password::min(8)->letters()->mixedCase()->numbers()->uncompromised()
             : Password::min(8)->letters()->numbers());
+    }
+
+    /**
+     * @throws FakeGatewayInProduction
+     */
+    public static function ensurePaymentGatewayAllowed(string $driver, bool $production): void
+    {
+        if ($production && $driver === 'fake') {
+            throw new FakeGatewayInProduction;
+        }
     }
 }
