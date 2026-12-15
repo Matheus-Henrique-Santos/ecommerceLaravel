@@ -17,8 +17,10 @@ function signUpForm(int $i): array
 
 it('uses only named rate limiters, never the shared per-IP bucket of throttle:N,M', function () {
     // throttle:6,1 keys on the IP alone, so every route with a numeric throttle shares
-    // one counter and a visitor using one form is locked out of the others.
+    // one counter and a visitor using one form is locked out of the others. Package
+    // routes (Livewire's upload-file uses throttle:60,1) are not ours to change.
     $numeric = collect(Route::getRoutes()->getRoutes())
+        ->filter(fn ($route) => str_starts_with($route->getActionName(), 'App\\'))
         ->filter(fn ($route) => collect($route->gatherMiddleware())
             ->contains(fn ($middleware) => is_string($middleware) && preg_match('/^throttle:\d/', $middleware) === 1))
         ->map(fn ($route) => implode('|', $route->methods()).' '.$route->uri())
