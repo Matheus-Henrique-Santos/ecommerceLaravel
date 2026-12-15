@@ -40,7 +40,7 @@ Route::middleware('guest')->group(function () {
     Route::post('/entrar', [LoginController::class, 'store'])->name('login.store');
     Route::get('/cadastro', [RegisterController::class, 'create'])->name('register');
     Route::post('/cadastro', [RegisterController::class, 'store'])
-        ->middleware('throttle:6,1')
+        ->middleware('throttle:register')
         ->name('register.store');
 });
 
