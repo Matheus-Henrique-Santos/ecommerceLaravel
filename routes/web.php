@@ -4,7 +4,9 @@ use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\ProductController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\RegisterController;
+use App\Http\Controllers\ContactController;
 use App\Http\Controllers\HomeController;
+use App\Http\Controllers\NewsletterController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\PaymentWebhookController;
 use App\Http\Controllers\ShowProductController;
@@ -16,8 +18,20 @@ Route::get('/', HomeController::class)->name('site.index');
 Route::view('/shop', 'site.shop')->name('site.shop');
 Route::get('/produto/{slug}', ShowProductController::class)->name('site.product');
 Route::view('/sobre-nos', 'site.sobre-nos')->name('site.sobre-nos');
-Route::view('/contato', 'site.contato')->name('site.contato');
+Route::get('/contato', [ContactController::class, 'create'])->name('site.contato');
+Route::post('/contato', [ContactController::class, 'store'])
+    ->middleware('throttle:contact')
+    ->name('contact.store');
 Route::view('/cart', 'site.cart')->name('site.cart');
+
+Route::post('/newsletter', [NewsletterController::class, 'store'])
+    ->middleware('throttle:newsletter')
+    ->name('newsletter.subscribe');
+Route::get('/newsletter/cancelar/{token}', [NewsletterController::class, 'edit'])
+    ->name('newsletter.unsubscribe');
+Route::delete('/newsletter/cancelar/{token}', [NewsletterController::class, 'destroy'])
+    ->middleware('throttle:newsletter-unsubscribe')
+    ->name('newsletter.unsubscribe.destroy');
 
 Route::post('/webhooks/pagamentos', PaymentWebhookController::class)->name('payments.webhook');
 

@@ -1,11 +1,14 @@
-@extends('site.layouts.app')
+@extends('errors.layout')
 
-@section('title', '| Página não encontrada')
+@section('title', 'Página não encontrada')
+@section('code', '404')
+@section('heading', 'Página não encontrada')
 
-@section('conteudo')
-    <div class="not-found">
-        <h1>Página não encontrada</h1>
-        <p>A página que você procura não existe ou foi removida.</p>
-        <a href="{{ route('site.index') }}">Voltar para a página inicial</a>
-    </div>
+@section('body')
+    <p>A página que você procura não existe ou foi removida. Confira o endereço ou continue pela loja.</p>
+@endsection
+
+@section('actions')
+    <a href="{{ route('site.index') }}" class="error-button">Voltar para a página inicial</a>
+    <a href="{{ route('site.shop') }}" class="error-link">Ver todos os produtos</a>
 @endsection

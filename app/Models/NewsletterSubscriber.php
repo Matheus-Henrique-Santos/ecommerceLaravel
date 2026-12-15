@@ -1,0 +1,60 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Str;
+
+/**
+ * E-mail address that opted in to the store newsletter.
+ *
+ * Only the address is kept (no name, no tracking). Unsubscribing keeps the
+ * row with `unsubscribed_at` set, so the address is not mailed again until
+ * its owner subscribes once more.
+ *
+ * @property string $email
+ * @property string $token
+ * @property Carbon $subscribed_at
+ * @property Carbon|null $unsubscribed_at
+ */
+class NewsletterSubscriber extends Model
+{
+    /**
+     * @var list<string>
+     */
+    protected $fillable = [
+        'email',
+        'subscribed_at',
+    ];
+
+    /**
+     * @var list<string>
+     */
+    protected $hidden = [
+        'token',
+    ];
+
+    protected static function booted(): void
+    {
+        static::creating(function (NewsletterSubscriber $subscriber): void {
+            $subscriber->token = Str::random(48);
+        });
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'subscribed_at' => 'datetime',
+            'unsubscribed_at' => 'datetime',
+        ];
+    }
+
+    public function isActive(): bool
+    {
+        return $this->unsubscribed_at === null;
+    }
+}

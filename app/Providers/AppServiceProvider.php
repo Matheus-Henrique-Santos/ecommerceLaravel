@@ -54,6 +54,13 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('api', fn (Request $request) => Limit::perMinute(60)
             ->by($request->user('sanctum')?->getAuthIdentifier() ?: $request->ip()));
 
+        // Each public form has its own bucket per IP. A bare `throttle:5,1` keys only on
+        // the IP, so every throttled route shares one counter: signing up, subscribing to
+        // the newsletter and unsubscribing would lock the visitor out of the contact form.
+        foreach (['newsletter' => 5, 'newsletter-unsubscribe' => 10, 'contact' => 5] as $form => $perMinute) {
+            RateLimiter::for($form, fn (Request $request) => Limit::perMinute($perMinute)->by($form.'|'.$request->ip()));
+        }
+
         Password::defaults(fn () => $this->app->isProduction()
             ? Password::min(8)->letters()->mixedCase()->numbers()->uncompromised()
             : Password::min(8)->letters()->numbers());
