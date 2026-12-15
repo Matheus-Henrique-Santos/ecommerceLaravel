@@ -61,7 +61,7 @@ test('a visitor signs up, buys with a coupon and sees the payment approved', asy
     await page.goto('/cadastro');
     const email = `cliente-${uniqueSuffix()}@example.com`;
     await page.getByLabel('Nome').fill('Cliente E2E');
-    await page.getByLabel('E-mail').fill(email);
+    await page.getByLabel('E-mail', { exact: true }).fill(email);
     await page.getByLabel('Senha', { exact: true }).fill('SenhaForte123');
     await page.getByLabel(/Confirm/).fill('SenhaForte123');
     await page.getByRole('button', { name: 'Cadastrar' }).click();

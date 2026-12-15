@@ -97,7 +97,7 @@ migra, semeia e espera o healthcheck. No WSL, clone dentro do Linux (`~/...`), n
 |----------------|-----------------------------|------------------------------------------------------------|
 | Loja e `/admin` | `http://localhost:8050`    | `Matheus` / `123` (admin, só em ambiente local)            |
 | Contas demo    | `http://localhost:8050/entrar` | `admin@example.com` e `cliente@example.com` / `password` |
-| E-mails        | `http://localhost:8075`     | Mailpit (confirmação, pagamento…)                          |
+| E-mails        | `http://localhost:8075`     | Mailpit (confirmação, pagamento, newsletter, contato…)     |
 
 | Comando (WSL)          | Windows                      | Faz                                                   |
 |------------------------|------------------------------|-------------------------------------------------------|
@@ -226,7 +226,7 @@ app/Jobs               ProcessPaymentWebhook: aplica webhooks de pagamento fora 
 app/ValueObjects       value objects imutáveis (Money: centavos, soma, subtração, percentual e formatação em BRL)
 app/Events             eventos de domínio do pedido (OrderPlaced, OrderPaid, OrderCancelled), entregues só após o commit
 app/Listeners          MergeGuestCart (carrinho do visitante no login) e SendOrderNotifications (eventos → e-mails)
-app/Notifications      e-mails do pedido em fila (confirmação, pagamento, cancelamento, alerta para admins)
+app/Notifications      e-mails em fila: do pedido (confirmação, pagamento, cancelamento, alerta para admins) e do site (boas-vindas da newsletter, mensagem de contato para os admins)
 app/Livewire           componentes Livewire (Shop\ProductCatalog: vitrine; Cart: botão, contador e página do carrinho; Checkout\CheckoutPage: endereço e confirmação; Admin\Products: tabela e editor)
 app/Livewire/Forms     Form Objects do Livewire (ProductForm: validação e persistência do produto)
 app/Support            conversões de entrada sem dependência de framework (PriceInput)
@@ -236,7 +236,7 @@ resources/views/site   layout e páginas públicas da loja (shop, página de pro
 resources/views/auth   login e cadastro
 resources/views/admin  painel administrativo e páginas de produtos
 resources/views/livewire views dos componentes Livewire
-resources/views/errors página 404 no layout da loja
+resources/views/errors páginas 404/419/429/500/503 em PT-BR num layout próprio, sem banco, sessão nem Livewire
 resources/views/mail   templates Markdown dos e-mails, com resumo do pedido compartilhado
 routes/web.php         rotas públicas, de autenticação, webhook de pagamento e o grupo /admin
 routes/api.php         API REST v1 (prefixo /api/v1)
@@ -406,6 +406,16 @@ tests/Unit             testes unitários e regras de arquitetura (Pest arch)
   ambiente, sem `.env` dentro da imagem.
 - **Regras de arquitetura como teste:** o Pest `arch()` impede `dd()`/`dump()` esquecidos e mantém a
   convenção dos controllers.
+- **Páginas de erro que sempre renderizam:** 404, 419, 429, 500 e 503 usam um layout próprio, sem
+  banco, sessão de carrinho nem Livewire (um teste garante zero consultas), porque um 500 causado pelo
+  banco ou um 503 de manutenção ainda precisam mostrar a página da loja. O 419 volta ao formulário só
+  se o link for deste site.
+- **Newsletter sem vazar quem assinou:** o formulário do rodapé responde igual para e-mail novo ou já
+  inscrito, envia a confirmação só quando a inscrição fica ativa (repetir não lota a caixa de ninguém),
+  tem rate limit e bag de erros própria (não marca o campo `email` da página onde está). Todo e-mail
+  traz o cancelamento por token (cabeçalho `List-Unsubscribe` incluído).
+- **Contato sem banco:** a mensagem vai por e-mail em fila para os administradores, com `Reply-To` do
+  visitante e o texto escapado; no ambiente local cai no Mailpit.
 
 ## Licença
 
