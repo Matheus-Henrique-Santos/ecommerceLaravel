@@ -114,3 +114,27 @@ test('about, contact, footer and 404 fit a phone @mobile', async ({ page }, info
         await shot(page, info, `26-${name}`);
     }
 });
+
+test('cart lines become cards on a phone, with quantity and remove in reach @mobile', async ({ page }, info) => {
+    await page.goto('/produto/smartphone-lite-64-gb');
+    await page.getByRole('button', { name: 'Adicionar ao carrinho' }).click();
+    await expect(page.getByRole('status')).toContainText(/carrinho/i);
+
+    await page.goto('/cart');
+    const line = page.locator('.cart-table tbody tr', { hasText: 'Smartphone Lite 64 GB' });
+    await expect(line).toHaveCSS('display', 'grid');
+    await expect(page.locator('.cart-table thead')).toHaveCSS('position', 'absolute');
+    await expectLayoutIntact(page);
+
+    const quantity = line.getByRole('spinbutton', { name: 'Quantidade de Smartphone Lite 64 GB' });
+    await quantity.fill('3');
+    await quantity.blur();
+    await expect(line.locator('.cart-subtotal')).toContainText('2.999,70');
+    await shot(page, info, '27-cart-cards');
+
+    const remove = line.getByRole('button', { name: 'Remover Smartphone Lite 64 GB' });
+    expect((await remove.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+    expect((await quantity.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+    await remove.click();
+    await expect(line).toHaveCount(0);
+});
