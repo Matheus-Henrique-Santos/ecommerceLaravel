@@ -20,17 +20,17 @@ Route::get('/produto/{slug}', ShowProductController::class)->name('site.product'
 Route::view('/sobre-nos', 'site.sobre-nos')->name('site.sobre-nos');
 Route::get('/contato', [ContactController::class, 'create'])->name('site.contato');
 Route::post('/contato', [ContactController::class, 'store'])
-    ->middleware('throttle:5,1')
+    ->middleware('throttle:contact')
     ->name('contact.store');
 Route::view('/cart', 'site.cart')->name('site.cart');
 
 Route::post('/newsletter', [NewsletterController::class, 'store'])
-    ->middleware('throttle:5,1')
+    ->middleware('throttle:newsletter')
     ->name('newsletter.subscribe');
 Route::get('/newsletter/cancelar/{token}', [NewsletterController::class, 'edit'])
     ->name('newsletter.unsubscribe');
 Route::delete('/newsletter/cancelar/{token}', [NewsletterController::class, 'destroy'])
-    ->middleware('throttle:10,1')
+    ->middleware('throttle:newsletter-unsubscribe')
     ->name('newsletter.unsubscribe.destroy');
 
 Route::post('/webhooks/pagamentos', PaymentWebhookController::class)->name('payments.webhook');

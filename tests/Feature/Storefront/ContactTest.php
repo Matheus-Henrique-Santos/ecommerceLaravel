@@ -111,3 +111,16 @@ it('limits messages per visitor', function () {
 
     $this->post(route('contact.store'), contactForm())->assertTooManyRequests();
 });
+
+it('keeps its own limit, so other forms sent from the same IP do not block it', function () {
+    // Regression: with a bare throttle:5,1 every throttled route of an IP shared one
+    // counter, and the e2e visitor who had just signed up and subscribed got a 429 here.
+    foreach (range(1, 5) as $i) {
+        $this->post(route('newsletter.subscribe'), ['newsletter_email' => "cliente{$i}@example.com"])->assertRedirect();
+    }
+    $this->post(route('newsletter.subscribe'), ['newsletter_email' => 'cliente6@example.com'])->assertTooManyRequests();
+
+    $this->post(route('contact.store'), contactForm())
+        ->assertRedirect(route('site.contato'))
+        ->assertSessionHas('contact_status');
+});

@@ -528,7 +528,8 @@ footer .color-gray-text .footer-title {
 .contact-grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 40px; align-items: start; }
 .contact-form select, .contact-form textarea { padding: 8px 12px; border: 1px solid #d8d8d8; border-radius: 4px; font: inherit; }
 .contact-form textarea { resize: vertical; }
-.contact-form label { margin-top: 4px; }
+.contact-form label { display: block; margin-top: 4px; }
+.auth-form.contact-form input[aria-invalid="true"], .newsletter-form input[aria-invalid="true"] { border-color: #c62828; }
 .contact-form [aria-invalid="true"], .newsletter-form [aria-invalid="true"] { border-color: #c62828; }
 .field-optional { color: #757575; font-size: 13px; }
 .contact-info dl { margin: 8px 0 0; }
