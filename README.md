@@ -6,7 +6,7 @@ Loja virtual construída com Laravel e Livewire, pensada como um projeto de refe
 domínio de e-commerce completo (catálogo, carrinho, checkout, pagamento, cupons e API),
 com arquitetura simples de manter, testes automatizados e pipeline de CI.
 
-Todas as 12 entregas do [ROADMAP.md](ROADMAP.md) estão concluídas.
+Todas as 12 entregas planejadas estão concluídas, cada uma com testes e CI verde.
 
 **Destaques:** checkout transacional com lock pessimista de estoque e de cupom, webhooks de pagamento
 autenticados por HMAC e idempotentes, eventos de domínio entregues só após o commit, API REST versionada
