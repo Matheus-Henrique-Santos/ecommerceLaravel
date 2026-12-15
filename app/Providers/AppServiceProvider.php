@@ -57,7 +57,8 @@ class AppServiceProvider extends ServiceProvider
         // Each public form has its own bucket per IP. A bare `throttle:5,1` keys only on
         // the IP, so every throttled route shares one counter: signing up, subscribing to
         // the newsletter and unsubscribing would lock the visitor out of the contact form.
-        foreach (['newsletter' => 5, 'newsletter-unsubscribe' => 10, 'contact' => 5] as $form => $perMinute) {
+        // tests/Feature/RateLimitTest.php refuses numeric throttles on any route.
+        foreach (['register' => 6, 'newsletter' => 5, 'newsletter-unsubscribe' => 10, 'contact' => 5] as $form => $perMinute) {
             RateLimiter::for($form, fn (Request $request) => Limit::perMinute($perMinute)->by($form.'|'.$request->ip()));
         }
 
