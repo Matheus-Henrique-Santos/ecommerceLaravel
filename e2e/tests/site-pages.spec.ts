@@ -82,7 +82,7 @@ test('the contact form validates in Portuguese and e-mails the store team', asyn
     await page.getByLabel('Nome').fill(name);
     await page.getByLabel('E-mail', { exact: true }).fill('visitante@example.com');
     await page.getByLabel('Assunto').selectOption({ label: 'Trocas e devoluções' });
-    await page.getByLabel('Mensagem').fill('Gostaria de trocar a cor do sofá que comprei.');
+    await page.getByLabel('Mensagem', { exact: true }).fill('Gostaria de trocar a cor do sofá que comprei.');
     await page.getByRole('button', { name: 'Enviar mensagem' }).click();
     await expect(page.getByRole('status')).toContainText('Mensagem enviada!');
     await shot(page, info, '24-contact-sent');
