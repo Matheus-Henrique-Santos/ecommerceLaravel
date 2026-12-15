@@ -21,8 +21,8 @@
                             <img src="{{ $line->product->image_url }}" alt="" width="64" height="64">
                             <a href="{{ route('site.product', $line->product->slug) }}">{{ $line->product->name }}</a>
                         </td>
-                        <td>{{ $line->unitPrice()->format() }}</td>
-                        <td>
+                        <td data-label="Preço">{{ $line->unitPrice()->format() }}</td>
+                        <td data-label="Quantidade" class="cart-quantity">
                             <label>
                                 <span class="sr-only">Quantidade de {{ $line->product->name }}</span>
                                 <input type="number" min="0" max="{{ \App\Cart\CartService::MAX_QUANTITY }}"
@@ -36,9 +36,9 @@
                                 <p class="form-error">Estoque disponível: {{ $line->product->stock }}</p>
                             @endif
                         </td>
-                        <td>{{ $line->subtotal()->format() }}</td>
-                        <td>
-                            <button type="button" class="cart-remove" wire:click="remove({{ $line->product->id }})">Remover</button>
+                        <td data-label="Subtotal" class="cart-subtotal">{{ $line->subtotal()->format() }}</td>
+                        <td class="cart-actions">
+                            <button type="button" class="cart-remove" wire:click="remove({{ $line->product->id }})" aria-label="Remover {{ $line->product->name }}">Remover</button>
                         </td>
                     </tr>
                 @endforeach

@@ -563,3 +563,22 @@ footer { padding-bottom: 32px; }
   .content-page { padding: 20px 16px 40px; }
   .error-page { padding: 48px 16px; }
 }
+
+/* Cart on phones: each line becomes a card (no sideways scroll); the column name
+   comes from data-label because the table header is hidden at this width. */
+@media (max-width: 640px) {
+  .cart-table, .cart-table tbody, .cart-table tr, .cart-table td { display: block; width: 100%; }
+  .cart-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .cart-table tr { display: grid; grid-template-columns: 1fr auto; gap: 8px 12px; margin-bottom: 12px; padding: 12px; border: 1px solid #eee; border-radius: 8px; background: #fff; }
+  .cart-table td { padding: 0; border: 0; }
+  .cart-table td.cart-product { grid-column: 1 / -1; }
+  .cart-table td[data-label] { display: flex; align-items: center; justify-content: space-between; gap: 12px; grid-column: 1 / -1; }
+  .cart-table td[data-label]::before { content: attr(data-label); color: #616161; font-size: 13px; }
+  .cart-table td.cart-quantity { flex-wrap: wrap; }
+  .cart-table td.cart-quantity .form-error { flex-basis: 100%; margin: 0; }
+  .cart-table td.cart-quantity input { width: 72px; min-height: 44px; }
+  .cart-table td.cart-subtotal { font-weight: 600; }
+  .cart-table td.cart-actions { grid-column: 1 / -1; text-align: right; }
+  .cart .cart-remove { display: inline-flex; align-items: center; min-height: 44px; }
+  .cart-summary .checkout-button { display: flex; justify-content: center; align-items: center; min-height: 48px; }
+}
