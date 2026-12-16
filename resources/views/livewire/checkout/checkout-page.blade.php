@@ -57,6 +57,18 @@
         @error('form.district') <p class="form-error">{{ $message }}</p> @enderror
         @error('form.city') <p class="form-error">{{ $message }}</p> @enderror
 
+        @if ($requiresDocument)
+            <h2>Pagamento por boleto</h2>
+            <label>
+                CPF ou CNPJ de quem vai pagar
+                <input type="text" wire:model="form.document" inputmode="numeric" autocomplete="off" maxlength="18"
+                       placeholder="000.000.000-00" aria-describedby="document-hint"
+                       @error('form.document') aria-invalid="true" @enderror>
+            </label>
+            <p id="document-hint" class="form-hint">O boleto é emitido em nome do pagador e vence em alguns dias; o pedido fica reservado até lá.</p>
+            @error('form.document') <p class="form-error">{{ $message }}</p> @enderror
+        @endif
+
         <div class="admin-form-actions">
             <button type="submit" wire:loading.attr="disabled">Confirmar pedido</button>
             <a href="{{ route('site.cart') }}">Voltar ao carrinho</a>

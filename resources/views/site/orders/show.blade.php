@@ -18,6 +18,37 @@
             Pagamento: <span class="order-status is-{{ $order->payment->status->value }}">{{ $order->payment->status->label() }}</span>
             <span class="product-sku">{{ $order->payment->reference }}</span>
         </p>
+
+        @if ($order->payment->isBoleto() && $order->payment->status === \App\Enums\PaymentStatus::Pending && $order->status === \App\Enums\OrderStatus::Pending)
+            @php($boleto = $order->payment->details ?? [])
+            <section class="boleto-box" aria-labelledby="boleto-title">
+                <h2 id="boleto-title">Boleto</h2>
+                @if (! empty($boleto['due_date']))
+                    <p>Vencimento: <strong>{{ \Illuminate\Support\Carbon::parse($boleto['due_date'])->format('d/m/Y') }}</strong> · Valor: <strong>{{ $order->payment->amount()->format() }}</strong></p>
+                @endif
+                @if (! empty($boleto['digitable_line']))
+                    <label for="boleto-line">Linha digitável</label>
+                    <div class="boleto-line">
+                        <input id="boleto-line" type="text" readonly value="{{ $boleto['digitable_line'] }}" onfocus="this.select()">
+                        <button type="button" data-copy="boleto-line"
+                                onclick="navigator.clipboard.writeText(document.getElementById('boleto-line').value).then(() => { this.textContent = 'Copiada!'; })">Copiar</button>
+                    </div>
+                @endif
+                <div class="boleto-actions">
+                    <a href="{{ route('orders.boleto', $order) }}" target="_blank" rel="noopener">Baixar boleto (PDF)</a>
+                </div>
+                <p class="form-hint">A confirmação do banco pode levar até 3 dias úteis depois do pagamento.</p>
+            </section>
+        @endif
+    @elseif ($order->status === \App\Enums\OrderStatus::Pending)
+        <section class="boleto-box" aria-labelledby="payment-retry-title">
+            <h2 id="payment-retry-title">Cobrança pendente</h2>
+            <p>Não conseguimos gerar a cobrança deste pedido. O pedido fica reservado por pouco tempo.</p>
+            <form method="POST" action="{{ route('orders.payment.store', $order) }}" class="boleto-actions">
+                @csrf
+                <button type="submit">Gerar cobrança</button>
+            </form>
+        </section>
     @endif
 
     <div class="cart">

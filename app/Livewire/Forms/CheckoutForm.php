@@ -3,12 +3,16 @@
 namespace App\Livewire\Forms;
 
 use App\Orders\ShippingAddress;
+use App\Payments\PaymentGateway;
+use App\Rules\TaxIdRule;
+use App\Support\TaxId;
 use Illuminate\Validation\Rule;
 use Livewire\Form;
 
 /**
  * Delivery address typed at checkout. Customer name and e-mail come from the
- * signed-in account, so they are not part of the form.
+ * signed-in account, so they are not part of the form. The payer's CPF/CNPJ
+ * is asked only when the payment gateway needs it (boleto).
  */
 class CheckoutForm extends Form
 {
@@ -26,6 +30,8 @@ class CheckoutForm extends Form
 
     public string $state = '';
 
+    public string $document = '';
+
     /**
      * @return array<string, mixed>
      */
@@ -39,6 +45,9 @@ class CheckoutForm extends Form
             'district' => ['required', 'string', 'max:255'],
             'city' => ['required', 'string', 'max:255'],
             'state' => ['required', 'string', Rule::in(ShippingAddress::STATES)],
+            'document' => self::requiresDocument()
+                ? ['required', 'string', 'max:20', new TaxIdRule]
+                : ['nullable'],
         ];
     }
 
@@ -55,6 +64,7 @@ class CheckoutForm extends Form
             'district' => 'bairro',
             'city' => 'cidade',
             'state' => 'estado',
+            'document' => 'CPF ou CNPJ',
         ];
     }
 
@@ -67,6 +77,20 @@ class CheckoutForm extends Form
             'zipCode.regex' => 'Informe o CEP no formato 00000-000.',
             'state.in' => 'Selecione um estado válido.',
         ];
+    }
+
+    public static function requiresDocument(): bool
+    {
+        return app(PaymentGateway::class)->requiresPayerDocument();
+    }
+
+    /**
+     * Digits of the payer's CPF/CNPJ, or null when the gateway does not need
+     * it. Call after toAddress(), which validates the whole form.
+     */
+    public function payerDocument(): ?string
+    {
+        return self::requiresDocument() ? TaxId::normalize($this->document) : null;
     }
 
     public function toAddress(): ShippingAddress

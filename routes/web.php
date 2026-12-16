@@ -8,6 +8,7 @@ use App\Http\Controllers\ContactController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\NewsletterController;
 use App\Http\Controllers\OrderController;
+use App\Http\Controllers\OrderPaymentController;
 use App\Http\Controllers\PaymentWebhookController;
 use App\Http\Controllers\ShowProductController;
 use App\Models\Product;
@@ -54,6 +55,14 @@ Route::middleware('auth')->group(function () {
     Route::get('/pedidos/{order}', [OrderController::class, 'show'])
         ->can('view', 'order')
         ->name('orders.show');
+    Route::post('/pedidos/{order}/pagamento', [OrderPaymentController::class, 'store'])
+        ->can('view', 'order')
+        ->middleware('throttle:order-payment')
+        ->name('orders.payment.store');
+    Route::get('/pedidos/{order}/boleto', [OrderPaymentController::class, 'boleto'])
+        ->can('view', 'order')
+        ->middleware('throttle:order-payment')
+        ->name('orders.boleto');
 });
 
 Route::middleware(['auth', 'can:access-admin'])

@@ -3,11 +3,13 @@
 namespace App\Providers;
 
 use App\Models\User;
+use App\Payments\BoletoApiGateway;
 use App\Payments\FakeGatewayInProduction;
 use App\Payments\FakePaymentGateway;
 use App\Payments\PaymentGateway;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\Foundation\Application;
+use Illuminate\Http\Client\Factory as HttpFactory;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
@@ -30,6 +32,7 @@ class AppServiceProvider extends ServiceProvider
 
             return match ($driver) {
                 'fake' => new FakePaymentGateway((string) $config->get('payments.gateways.fake.webhook_secret')),
+                'boleto-api' => BoletoApiGateway::fromConfig($app->make(HttpFactory::class), (array) $config->get('payments.gateways.boleto-api')),
                 default => throw new InvalidArgumentException("Unsupported payment gateway [{$driver}]."),
             };
         });
@@ -61,6 +64,10 @@ class AppServiceProvider extends ServiceProvider
         foreach (['register' => 6, 'newsletter' => 5, 'newsletter-unsubscribe' => 10, 'contact' => 5] as $form => $perMinute) {
             RateLimiter::for($form, fn (Request $request) => Limit::perMinute($perMinute)->by($form.'|'.$request->ip()));
         }
+
+        // Opening a charge again and downloading the boleto call the payment provider.
+        RateLimiter::for('order-payment', fn (Request $request) => Limit::perMinute(20)
+            ->by('order-payment|'.($request->user()?->getAuthIdentifier() ?: $request->ip())));
 
         Password::defaults(fn () => $this->app->isProduction()
             ? Password::min(8)->letters()->mixedCase()->numbers()->uncompromised()
