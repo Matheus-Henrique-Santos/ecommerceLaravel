@@ -31,6 +31,11 @@ final class FakePaymentGateway implements PaymentGateway
         return 'fake';
     }
 
+    public function requiresPayerDocument(): bool
+    {
+        return false;
+    }
+
     public function createCharge(Order $order): Charge
     {
         return new Charge('fake_'.Str::lower((string) Str::ulid()));

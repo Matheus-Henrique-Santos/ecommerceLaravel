@@ -25,7 +25,7 @@ flowchart LR
     subgraph Domínio
         C[CartService]
         P[PlaceOrder / CancelOrder]
-        G[PaymentGateway<br>driver fake]
+        G[PaymentGateway<br>drivers fake e boleto-api]
         N[HandlePaymentNotification]
     end
     subgraph Assíncrono
@@ -162,6 +162,40 @@ php artisan payments:simulate 20261129-A1B2C3            # aprova (use --refuse 
 php artisan queue:work --stop-when-empty
 ```
 
+### Pagamento por boleto (boleto-api)
+
+Com `PAYMENT_GATEWAY=boleto-api` a loja emite boletos no serviço **boleto-api** (API de boletos com
+CNAB 240 e webhooks assinados). O checkout passa a pedir o CPF ou CNPJ de quem paga (dígitos
+conferidos), a página do pedido mostra a linha digitável com botão de copiar e o link do PDF (só para
+o dono do pedido), e o pedido fica reservado até `BOLETO_API_GRACE_DAYS` dias úteis (padrão 3) depois do
+último dia de pagamento (vencimento no fim de semana vale até a segunda), tempo para o banco confirmar.
+
+```dotenv
+PAYMENT_GATEWAY=boleto-api
+BOLETO_API_URL=http://localhost:8160
+BOLETO_API_KEY=bo_...                 # chave com o escopo boletos:write
+BOLETO_API_WEBHOOK_SECRET=whsec_...   # devolvido uma única vez no cadastro do webhook
+BOLETO_API_DUE_DAYS=3                 # vencimento: dia do pedido (fuso de São Paulo) + N
+```
+
+Cadastre o webhook da loja no serviço só com os eventos que mudam o pagamento:
+
+```bash
+curl -X POST "$BOLETO_API_URL/v1/webhooks" -H "Authorization: Bearer $BOLETO_API_KEY" \
+  -H 'Content-Type: application/json' \
+  -d '{"url":"https://sua-loja.exemplo/webhooks/pagamentos","events":["boleto.paid","boleto.canceled"]}'
+```
+
+- A emissão usa `Idempotency-Key: pedido-<número>` e um corpo que só depende do pedido: repetir (timeout,
+  clique duplo, botão "Gerar cobrança") devolve o mesmo boleto, nunca um segundo.
+- Serviço fora do ar no checkout não perde a venda: o pedido é criado, a página dele explica e oferece
+  "Gerar cobrança". Erros 5xx e de conexão têm 3 tentativas; 4xx não. O log guarda só status, `code`,
+  `title` e `X-Request-Id`, nunca o corpo (que pode trazer dados do pagador).
+- Webhook `Boleto-Signature: t=<unix>,v1=<HMAC-SHA256 de "t.corpo">`, ±5 min, `hash_equals`:
+  `boleto.paid` aprova pelo valor pago, `boleto.canceled` recusa e cancela o pedido pendente,
+  `boleto.overdue` é só confirmado (202). Pago com juros/multa (valor maior) aprova o pedido; valor menor fica como
+  `rejected: amount mismatch` no log de eventos para tratamento manual.
+
 Os e-mails do ciclo do pedido (confirmação, pagamento aprovado, cancelamento e alerta para os
 admins) também saem pela fila. Com `MAIL_MAILER=log` (padrão do `.env.example`) eles ficam em
 `storage/logs/laravel.log`; para vê-los renderizados, aponte o SMTP para um Mailpit local.
@@ -221,7 +255,7 @@ app/Policies           autorização (ProductPolicy no back office, OrderPolicy:
 app/Cart               CartService, stores do carrinho (sessão e banco), CartLine e CartException
 app/Coupons            CouponException (motivos de recusa do cupom, exibidos ao cliente)
 app/Orders             casos de uso de pedido (PlaceOrder, CancelOrder), ShippingAddress e exceções de domínio
-app/Payments           contrato PaymentGateway, driver FakePaymentGateway, StartPayment e HandlePaymentNotification
+app/Payments           contrato PaymentGateway, drivers FakePaymentGateway e BoletoApiGateway, StartPayment e HandlePaymentNotification
 app/Jobs               ProcessPaymentWebhook: aplica webhooks de pagamento fora da requisição, com retry
 app/ValueObjects       value objects imutáveis (Money: centavos, soma, subtração, percentual e formatação em BRL)
 app/Events             eventos de domínio do pedido (OrderPlaced, OrderPaid, OrderCancelled), entregues só após o commit
@@ -338,8 +372,8 @@ tests/Unit             testes unitários e regras de arquitetura (Pest arch)
 - **Número do pedido não sequencial:** URLs e telas usam `AAAAMMDD-XXXXXX` (route key `number`), sem
   expor o id nem o volume de vendas; pedidos de outro cliente retornam 403 pela `OrderPolicy`, e o
   usuário com pedidos não pode ser apagado (FK `restrict`), preservando o histórico.
-- **Pagamento atrás de um contrato:** `App\Payments\PaymentGateway` tem só três operações (`name`,
-  `createCharge`, `parseWebhook`) e é resolvido pelo container a partir de `config/payments.php`;
+- **Pagamento atrás de um contrato:** `App\Payments\PaymentGateway` tem só quatro operações (`name`,
+  `requiresPayerDocument`, `createCharge`, `parseWebhook`) e é resolvido pelo container a partir de `config/payments.php`;
   trocar de provedor é escrever um driver novo, sem tocar em pedido, controller ou job. O driver
   `fake` cria cobranças localmente e segue o mesmo protocolo de um provedor real; com
   `APP_ENV=production` ele é recusado (`FakeGatewayInProduction`): a aplicação web não sobe e nenhum

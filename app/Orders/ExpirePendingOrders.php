@@ -16,6 +16,10 @@ use Illuminate\Support\Facades\DB;
  * and a paid order is never cancelled here. The payment itself stays
  * pending, so a late approval is still recorded and flagged for refund by
  * HandlePaymentNotification instead of being silently ignored.
+ *
+ * An order whose charge can still be paid (payments.expires_at in the
+ * future, e.g. a boleto until its due date plus the grace days) is kept
+ * pending past the usual deadline.
  */
 final class ExpirePendingOrders
 {
@@ -29,6 +33,7 @@ final class ExpirePendingOrders
         $ids = Order::query()
             ->where('status', OrderStatus::Pending)
             ->where('placed_at', '<', $placedBefore)
+            ->whereDoesntHave('payment', fn ($payment) => $payment->where('expires_at', '>', now()))
             ->orderBy('placed_at')
             ->limit($limit)
             ->pluck('id');
@@ -40,6 +45,12 @@ final class ExpirePendingOrders
                 $order = Order::query()->lockForUpdate()->find($id);
 
                 if ($order === null || $order->status !== OrderStatus::Pending || ! $order->placed_at->lt($placedBefore)) {
+                    return null;
+                }
+
+                $expiresAt = $order->payment()->value('expires_at');
+
+                if ($expiresAt !== null && now()->lt($expiresAt)) {
                     return null;
                 }
 

@@ -48,6 +48,9 @@ final class PlaceOrder
      * When `$checkoutToken` was already used by this customer, the existing
      * order is returned untouched (its `wasRecentlyCreated` is false).
      *
+     * `$customerDocument` is the payer's CPF/CNPJ (digits only), collected
+     * only when the payment gateway needs it.
+     *
      * @throws CheckoutException
      * @throws CouponException
      */
@@ -57,8 +60,9 @@ final class PlaceOrder
         ?Money $expectedTotal = null,
         ?string $couponCode = null,
         ?string $checkoutToken = null,
+        ?string $customerDocument = null,
     ): Order {
-        $order = DB::transaction(function () use ($customer, $address, $expectedTotal, $couponCode, $checkoutToken): Order {
+        $order = DB::transaction(function () use ($customer, $address, $expectedTotal, $couponCode, $checkoutToken, $customerDocument): Order {
             User::query()->whereKey($customer->id)->lockForUpdate()->first();
 
             if ($checkoutToken !== null) {
@@ -139,6 +143,7 @@ final class PlaceOrder
                 'total_cents' => $total->cents,
                 'customer_name' => $customer->name,
                 'customer_email' => $customer->email,
+                'customer_document' => $customerDocument,
                 'placed_at' => now(),
                 ...$address->toOrderAttributes(),
             ])->save();

@@ -17,6 +17,8 @@ use Illuminate\Support\Carbon;
  *
  * @property PaymentStatus $status
  * @property Carbon|null $paid_at
+ * @property array<string, mixed>|null $details what the customer needs to pay (boleto line and due date)
+ * @property Carbon|null $expires_at
  */
 class Payment extends Model
 {
@@ -36,6 +38,11 @@ class Payment extends Model
         return $this->belongsTo(Order::class);
     }
 
+    public function isBoleto(): bool
+    {
+        return $this->gateway === 'boleto-api';
+    }
+
     public function amount(): Money
     {
         return Money::fromCents($this->amount_cents);
@@ -52,6 +59,8 @@ class Payment extends Model
             'status' => PaymentStatus::class,
             'amount_cents' => 'integer',
             'paid_at' => 'datetime',
+            'details' => 'array',
+            'expires_at' => 'datetime',
         ];
     }
 }

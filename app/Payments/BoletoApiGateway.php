@@ -1,0 +1,279 @@
+<?php
+
+namespace App\Payments;
+
+use App\Enums\PaymentStatus;
+use App\Models\Order;
+use App\Models\Payment;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Factory as HttpFactory;
+use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Client\RequestException;
+use Illuminate\Http\Client\Response;
+use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Log;
+use InvalidArgumentException;
+use Throwable;
+
+/**
+ * Pays orders by boleto through boleto-api (POST /v1/boletos, webhooks
+ * signed with HMAC-SHA256 in Boleto-Signature).
+ *
+ * The Idempotency-Key is derived from the order number and the body only
+ * from the order, so trying again after a timeout or from the order page
+ * returns the boleto already issued instead of a second one. The order is kept pending until the due date plus
+ * a grace period (banks still accept late payments for a few days).
+ *
+ * Webhook body: {"id","type","createdAt","data":{"id","amountCents","dueDate","digitableLine","payment":{"amountPaidCents",…}}}
+ */
+final class BoletoApiGateway implements PaymentGateway
+{
+    public const SIGNATURE_HEADER = 'Boleto-Signature';
+
+    public const SIGNATURE_TOLERANCE_SECONDS = 300;
+
+    private const TIMEZONE = 'America/Sao_Paulo';
+
+    public function __construct(
+        private readonly HttpFactory $http,
+        private readonly string $baseUrl,
+        private readonly string $apiKey,
+        private readonly string $webhookSecret,
+        private readonly int $dueDays = 3,
+        private readonly int $graceBusinessDays = 3,
+        private readonly int $timeoutSeconds = 10,
+    ) {}
+
+    /**
+     * @param  array<string, mixed>  $config  payments.gateways.boleto-api
+     */
+    public static function fromConfig(HttpFactory $http, array $config): self
+    {
+        foreach (['url' => 'BOLETO_API_URL', 'key' => 'BOLETO_API_KEY', 'webhook_secret' => 'BOLETO_API_WEBHOOK_SECRET'] as $field => $env) {
+            if (trim((string) ($config[$field] ?? '')) === '') {
+                throw new InvalidArgumentException("PAYMENT_GATEWAY=boleto-api requires {$env}.");
+            }
+        }
+
+        $dueDays = (int) ($config['due_days'] ?? 3);
+        if ($dueDays < 1 || $dueDays > 60) {
+            throw new InvalidArgumentException('BOLETO_API_DUE_DAYS must be between 1 and 60.');
+        }
+
+        return new self(
+            $http,
+            rtrim((string) $config['url'], '/'),
+            (string) $config['key'],
+            (string) $config['webhook_secret'],
+            $dueDays,
+            max(0, (int) ($config['grace_days'] ?? 3)),
+            max(1, (int) ($config['timeout'] ?? 10)),
+        );
+    }
+
+    public function name(): string
+    {
+        return 'boleto-api';
+    }
+
+    public function requiresPayerDocument(): bool
+    {
+        return true;
+    }
+
+    public function createCharge(Order $order): Charge
+    {
+        if (blank($order->customer_document)) {
+            throw new InvalidArgumentException("Order {$order->number} has no payer document.");
+        }
+
+        // Derived from the order, not from "now": a retry on another day sends the
+        // same body, so the service replays the boleto instead of refusing the key.
+        $dueDate = $order->placed_at->copy()->setTimezone(self::TIMEZONE)->startOfDay()->addDays($this->dueDays);
+
+        $response = $this->send(fn (PendingRequest $request) => $request
+            ->withHeaders(['Idempotency-Key' => 'pedido-'.$order->number])
+            ->post('/v1/boletos', [
+                'payer' => [
+                    'name' => mb_substr($order->customer_name, 0, 100),
+                    'document' => $order->customer_document,
+                ],
+                'amountCents' => $order->total_cents,
+                'dueDate' => $dueDate->toDateString(),
+            ]), 'issue');
+
+        $boleto = $response->json();
+        $id = is_array($boleto) ? ($boleto['id'] ?? null) : null;
+
+        if (! is_string($id) || $id === '' || ($boleto['amountCents'] ?? null) !== $order->total_cents) {
+            Log::error('boleto-api returned an unexpected boleto.', ['order' => $order->number, 'status' => $response->status()]);
+
+            throw new PaymentGatewayUnavailable('O serviço de boletos respondeu de forma inesperada.');
+        }
+
+        $due = Carbon::parse((string) ($boleto['dueDate'] ?? $dueDate->toDateString()), self::TIMEZONE);
+
+        return new Charge(
+            reference: $id,
+            details: [
+                'digitable_line' => (string) ($boleto['digitableLineFormatted'] ?? $boleto['digitableLine'] ?? ''),
+                'due_date' => $due->toDateString(),
+                'our_number' => $boleto['ourNumber'] ?? null,
+            ],
+            // Eloquent stores the wall-clock time, so convert to the application's zone first.
+            expiresAt: $this->expiresAt($due)->setTimezone((string) config('app.timezone')),
+        );
+    }
+
+    /**
+     * Until when the order stays reserved: a boleto due on a weekend can be
+     * paid on the next Monday, and the bank confirms the payment a few
+     * business days later, so the grace period counts business days from
+     * the last day the boleto can be paid. Holidays are not considered; they
+     * only make the grace period one day shorter.
+     */
+    public function expiresAt(Carbon $dueDate): Carbon
+    {
+        $lastPayableDay = $dueDate->copy()->setTimezone(self::TIMEZONE)->startOfDay();
+
+        while ($lastPayableDay->isWeekend()) {
+            $lastPayableDay->addDay();
+        }
+
+        return $lastPayableDay->addWeekdays($this->graceBusinessDays)->endOfDay();
+    }
+
+    /**
+     * The boleto's PDF as the service renders it.
+     *
+     * @throws PaymentGatewayUnavailable
+     */
+    public function pdf(Payment $payment): string
+    {
+        $response = $this->send(
+            fn (PendingRequest $request) => $request->accept('application/pdf')->get('/v1/boletos/'.rawurlencode($payment->reference).'/pdf'),
+            'pdf',
+        );
+
+        $body = $response->body();
+
+        if (! str_starts_with($body, '%PDF-')) {
+            throw new PaymentGatewayUnavailable('O serviço de boletos não devolveu um PDF.');
+        }
+
+        return $body;
+    }
+
+    public function parseWebhook(Request $request): PaymentNotification
+    {
+        $body = $request->getContent();
+
+        $this->verifySignature($body, (string) $request->header(self::SIGNATURE_HEADER, ''));
+
+        $data = json_decode($body, true);
+
+        if (! is_array($data) || ! is_array($data['data'] ?? null)) {
+            throw InvalidWebhookPayload::malformed();
+        }
+
+        $type = $data['type'] ?? null;
+        $eventId = $data['id'] ?? null;
+        $boleto = $data['data'];
+        $reference = $boleto['id'] ?? null;
+
+        if (! is_string($type) || ! is_string($eventId) || $eventId === '' || ! is_string($reference) || $reference === '') {
+            throw InvalidWebhookPayload::malformed();
+        }
+
+        $charged = $boleto['amountCents'] ?? null;
+
+        [$status, $amount] = match ($type) {
+            'boleto.paid' => [PaymentStatus::Approved, $boleto['payment']['amountPaidCents'] ?? null],
+            'boleto.canceled' => [PaymentStatus::Refused, $charged],
+            'boleto.overdue' => throw new IgnoredWebhook($type),
+            default => throw InvalidWebhookPayload::unsupportedType($type),
+        };
+
+        if (! is_int($amount) || $amount < 0 || ! is_int($charged) || $charged < 0) {
+            throw InvalidWebhookPayload::malformed();
+        }
+
+        // A boleto paid late carries the bank's fine and interest: anything at or
+        // above the charged amount settles the order. Less than that is reported
+        // as it is, so HandlePaymentNotification flags the mismatch. The amount
+        // actually received stays in the stored payload.
+        if ($status === PaymentStatus::Approved && $amount >= $charged) {
+            $amount = $charged;
+        }
+
+        return new PaymentNotification($eventId, $status, $reference, $amount, $data);
+    }
+
+    /**
+     * Header value for a body, as boleto-api signs it. Used by tests and by
+     * whoever needs to replay a delivery by hand.
+     */
+    public function sign(string $body, int $timestamp): string
+    {
+        return 't='.$timestamp.',v1='.hash_hmac('sha256', $timestamp.'.'.$body, $this->webhookSecret);
+    }
+
+    /**
+     * @param  callable(PendingRequest): Response  $call
+     *
+     * @throws PaymentGatewayUnavailable
+     */
+    private function send(callable $call, string $operation): Response
+    {
+        $request = $this->http->baseUrl($this->baseUrl)
+            ->withToken($this->apiKey)
+            ->acceptJson()
+            ->timeout($this->timeoutSeconds)
+            ->connectTimeout(min(5, $this->timeoutSeconds))
+            ->retry(3, 200, fn (Throwable $e) => $e instanceof ConnectionException
+                || ($e instanceof RequestException && $e->response->serverError()), throw: false);
+
+        try {
+            $response = $call($request);
+        } catch (ConnectionException $e) {
+            Log::warning('boleto-api unreachable.', ['operation' => $operation, 'error' => $e->getMessage()]);
+
+            throw new PaymentGatewayUnavailable('O serviço de boletos está fora do ar.', previous: $e);
+        }
+
+        if (! $response->successful()) {
+            // Only the problem's code and title: the body may echo the payer's data.
+            Log::warning('boleto-api refused the request.', [
+                'operation' => $operation,
+                'status' => $response->status(),
+                'code' => $response->json('code'),
+                'title' => $response->json('title'),
+                'request_id' => $response->header('X-Request-Id'),
+            ]);
+
+            throw new PaymentGatewayUnavailable('O serviço de boletos recusou o pedido.');
+        }
+
+        return $response;
+    }
+
+    /**
+     * Fails closed: the header must carry a timestamp within the tolerance
+     * and an HMAC of "<t>.<body>" with the configured secret, compared in
+     * constant time.
+     */
+    private function verifySignature(string $body, string $header): void
+    {
+        if (preg_match('/^t=(\d{1,12}),v1=([0-9a-f]{64})$/', trim($header), $m) !== 1) {
+            throw new InvalidWebhookSignature;
+        }
+
+        $timestamp = (int) $m[1];
+
+        if (abs(time() - $timestamp) > self::SIGNATURE_TOLERANCE_SECONDS
+            || ! hash_equals(hash_hmac('sha256', $timestamp.'.'.$body, $this->webhookSecret), $m[2])) {
+            throw new InvalidWebhookSignature;
+        }
+    }
+}

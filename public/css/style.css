@@ -582,3 +582,10 @@ footer { padding-bottom: 32px; }
   .cart .cart-remove { display: inline-flex; align-items: center; min-height: 44px; }
   .cart-summary .checkout-button { display: flex; justify-content: center; align-items: center; min-height: 48px; }
 }
+.form-hint { margin: -8px 0 0; color: #555; font-size: 13px; }
+.boleto-box { margin: 16px 0 24px; padding: 16px; border: 1px solid #d6d6d6; border-radius: 8px; background: #fafafa; max-width: 760px; }
+.boleto-box h2 { margin: 0 0 8px; font-size: 18px; }
+.boleto-line { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.boleto-line input { flex: 1 1 360px; min-width: 0; min-height: 44px; padding: 8px; font: 15px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; border: 1px solid #bbb; border-radius: 4px; background: #fff; }
+.boleto-line button, .boleto-actions a, .boleto-actions button { min-height: 44px; padding: 8px 14px; }
+.boleto-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 12px; }

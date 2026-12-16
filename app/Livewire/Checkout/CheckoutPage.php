@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Orders\CheckoutException;
 use App\Orders\PlaceOrder;
 use App\Orders\ShippingAddress;
+use App\Payments\PaymentGatewayUnavailable;
 use App\Payments\StartPayment;
 use App\ValueObjects\Money;
 use Illuminate\Contracts\View\View;
@@ -110,6 +111,7 @@ class CheckoutPage extends Component
                 Money::fromCents($this->expectedTotalCents),
                 $this->appliedCoupon,
                 $this->checkoutToken,
+                $this->form->payerDocument(),
             );
         } catch (CouponException $e) {
             // The coupon stopped being valid (expired, limit reached, cart
@@ -141,9 +143,19 @@ class CheckoutPage extends Component
             return;
         }
 
-        $startPayment->handle($order);
+        try {
+            $payment = $startPayment->handle($order);
+        } catch (PaymentGatewayUnavailable) {
+            // The order (and its stock) is kept; the order page offers to try again.
+            session()->flash('status', "Pedido {$order->number} recebido, mas não conseguimos gerar a cobrança agora. Tente de novo pela página do pedido.");
+            $this->redirectRoute('orders.show', $order);
 
-        session()->flash('status', "Pedido {$order->number} recebido! Assim que o pagamento for confirmado, avisaremos por e-mail.");
+            return;
+        }
+
+        session()->flash('status', $payment->isBoleto()
+            ? "Pedido {$order->number} recebido! Pague o boleto abaixo até o vencimento; assim que o banco confirmar, avisaremos por e-mail."
+            : "Pedido {$order->number} recebido! Assim que o pagamento for confirmado, avisaremos por e-mail.");
 
         $this->redirectRoute('orders.show', $order);
     }
@@ -157,6 +169,7 @@ class CheckoutPage extends Component
             ...$this->summary($cart),
             'customer' => $this->customer(),
             'states' => ShippingAddress::STATES,
+            'requiresDocument' => CheckoutForm::requiresDocument(),
         ]);
     }
 

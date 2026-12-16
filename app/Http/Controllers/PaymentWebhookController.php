@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Jobs\ProcessPaymentWebhook;
 use App\Models\PaymentWebhookEvent;
+use App\Payments\IgnoredWebhook;
 use App\Payments\InvalidWebhookPayload;
 use App\Payments\InvalidWebhookSignature;
 use App\Payments\PaymentGateway;
@@ -29,6 +30,8 @@ class PaymentWebhookController extends Controller
             return response()->json(['message' => $e->getMessage()], 401);
         } catch (InvalidWebhookPayload $e) {
             return response()->json(['message' => $e->getMessage()], 400);
+        } catch (IgnoredWebhook) {
+            return response()->json(['received' => true, 'ignored' => true], 202);
         }
 
         $event = PaymentWebhookEvent::record($gateway->name(), $notification);
