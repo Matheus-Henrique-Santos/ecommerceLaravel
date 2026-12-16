@@ -30,7 +30,7 @@ function useBoletoApi(array $overrides = []): BoletoApiGateway
             'key' => 'bo_test_key',
             'webhook_secret' => 'whsec_test',
             'due_days' => 3,
-            'grace_days' => 2,
+            'grace_days' => 3,
             'timeout' => 5,
         ], $overrides),
     ]);
@@ -138,8 +138,19 @@ describe('issuing', function () {
                 'due_date' => '2026-12-21',
                 'our_number' => 7,
             ])
-            ->and($payment->fresh()->expires_at->setTimezone('America/Sao_Paulo')->format('Y-m-d H:i:s'))->toBe('2026-12-23 23:59:59');
+            ->and($payment->fresh()->expires_at->setTimezone('America/Sao_Paulo')->format('Y-m-d H:i:s'))->toBe('2026-12-24 23:59:59');
     });
+
+    it('keeps the order for business days after the last payable day', function (string $due, string $expires) {
+        $expiresAt = useBoletoApi()->expiresAt(Carbon::parse($due, 'America/Sao_Paulo'));
+
+        expect($expiresAt->format('Y-m-d H:i:s'))->toBe($expires);
+    })->with([
+        'due on a friday' => ['2026-12-18', '2026-12-23 23:59:59'],
+        'due on a saturday, payable on monday' => ['2026-12-19', '2026-12-24 23:59:59'],
+        'due on a sunday, payable on monday' => ['2026-12-20', '2026-12-24 23:59:59'],
+        'due on a wednesday' => ['2026-12-16', '2026-12-21 23:59:59'],
+    ]);
 
     it('retries server errors and gives up without storing a payment', function () {
         useBoletoApi();
@@ -270,6 +281,15 @@ describe('boleto pdf', function () {
         $this->actingAs($this->order->user)->get(route('orders.boleto', $this->order))->assertStatus(503);
     });
 
+    it('is not offered anymore once the order was cancelled', function () {
+        Http::fake();
+        $this->order->forceFill(['status' => OrderStatus::Cancelled])->save();
+
+        $this->actingAs($this->order->user)->get(route('orders.boleto', $this->order))->assertNotFound();
+
+        Http::assertNothingSent();
+    });
+
     it('is not found for charges that are not boletos', function () {
         $other = Order::factory()->create();
         Payment::factory()->for($other)->create();
@@ -295,6 +315,26 @@ describe('webhooks', function () {
         expect($this->payment->fresh()->status)->toBe(PaymentStatus::Approved)
             ->and($this->order->fresh()->status)->toBe(OrderStatus::Paid)
             ->and(PaymentWebhookEvent::sole()->gateway)->toBe('boleto-api');
+    });
+
+    it('settles the order when the boleto was paid late with fine and interest', function () {
+        postBoletoWebhook(boletoWebhook('boleto.paid', ['id' => BOLETO_ID, 'status' => 'paid', 'amountCents' => 15_990,
+            'payment' => ['paidOn' => '2026-12-23', 'amountPaidCents' => 16_290, 'creditedOn' => '2026-12-24']]))
+            ->assertStatus(202);
+
+        expect($this->payment->fresh()->status)->toBe(PaymentStatus::Approved)
+            ->and($this->order->fresh()->status)->toBe(OrderStatus::Paid)
+            ->and(PaymentWebhookEvent::sole()->payload['data']['payment']['amountPaidCents'])->toBe(16_290);
+    });
+
+    it('flags a payment below the charged amount instead of settling the order', function () {
+        postBoletoWebhook(boletoWebhook('boleto.paid', ['id' => BOLETO_ID, 'status' => 'paid', 'amountCents' => 15_990,
+            'payment' => ['paidOn' => '2026-12-20', 'amountPaidCents' => 15_000]]))
+            ->assertStatus(202);
+
+        expect(PaymentWebhookEvent::sole()->outcome)->toBe('rejected: amount mismatch')
+            ->and($this->payment->fresh()->status)->toBe(PaymentStatus::Pending)
+            ->and($this->order->fresh()->status)->toBe(OrderStatus::Pending);
     });
 
     it('refuses the payment and cancels the order on boleto.canceled', function () {

@@ -37,7 +37,9 @@ class OrderPaymentController extends Controller
     {
         $payment = $order->payment;
 
-        if ($payment === null || ! $payment->isBoleto() || ! $gateway instanceof BoletoApiGateway) {
+        // A cancelled order's boleto must not be paid, so it is not offered anymore.
+        if ($payment === null || ! $payment->isBoleto() || $order->status === OrderStatus::Cancelled
+            || ! $gateway instanceof BoletoApiGateway) {
             abort(404);
         }
 

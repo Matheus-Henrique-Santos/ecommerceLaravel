@@ -41,7 +41,7 @@ final class BoletoApiGateway implements PaymentGateway
         private readonly string $apiKey,
         private readonly string $webhookSecret,
         private readonly int $dueDays = 3,
-        private readonly int $graceDays = 2,
+        private readonly int $graceBusinessDays = 3,
         private readonly int $timeoutSeconds = 10,
     ) {}
 
@@ -67,7 +67,7 @@ final class BoletoApiGateway implements PaymentGateway
             (string) $config['key'],
             (string) $config['webhook_secret'],
             $dueDays,
-            max(0, (int) ($config['grace_days'] ?? 2)),
+            max(0, (int) ($config['grace_days'] ?? 3)),
             max(1, (int) ($config['timeout'] ?? 10)),
         );
     }
@@ -122,8 +122,26 @@ final class BoletoApiGateway implements PaymentGateway
                 'our_number' => $boleto['ourNumber'] ?? null,
             ],
             // Eloquent stores the wall-clock time, so convert to the application's zone first.
-            expiresAt: $due->copy()->addDays($this->graceDays)->endOfDay()->setTimezone((string) config('app.timezone')),
+            expiresAt: $this->expiresAt($due)->setTimezone((string) config('app.timezone')),
         );
+    }
+
+    /**
+     * Until when the order stays reserved: a boleto due on a weekend can be
+     * paid on the next Monday, and the bank confirms the payment a few
+     * business days later, so the grace period counts business days from
+     * the last day the boleto can be paid. Holidays are not considered; they
+     * only make the grace period one day shorter.
+     */
+    public function expiresAt(Carbon $dueDate): Carbon
+    {
+        $lastPayableDay = $dueDate->copy()->setTimezone(self::TIMEZONE)->startOfDay();
+
+        while ($lastPayableDay->isWeekend()) {
+            $lastPayableDay->addDay();
+        }
+
+        return $lastPayableDay->addWeekdays($this->graceBusinessDays)->endOfDay();
     }
 
     /**
@@ -168,15 +186,25 @@ final class BoletoApiGateway implements PaymentGateway
             throw InvalidWebhookPayload::malformed();
         }
 
+        $charged = $boleto['amountCents'] ?? null;
+
         [$status, $amount] = match ($type) {
             'boleto.paid' => [PaymentStatus::Approved, $boleto['payment']['amountPaidCents'] ?? null],
-            'boleto.canceled' => [PaymentStatus::Refused, $boleto['amountCents'] ?? null],
+            'boleto.canceled' => [PaymentStatus::Refused, $charged],
             'boleto.overdue' => throw new IgnoredWebhook($type),
             default => throw InvalidWebhookPayload::unsupportedType($type),
         };
 
-        if (! is_int($amount) || $amount < 0) {
+        if (! is_int($amount) || $amount < 0 || ! is_int($charged) || $charged < 0) {
             throw InvalidWebhookPayload::malformed();
+        }
+
+        // A boleto paid late carries the bank's fine and interest: anything at or
+        // above the charged amount settles the order. Less than that is reported
+        // as it is, so HandlePaymentNotification flags the mismatch. The amount
+        // actually received stays in the stored payload.
+        if ($status === PaymentStatus::Approved && $amount >= $charged) {
+            $amount = $charged;
         }
 
         return new PaymentNotification($eventId, $status, $reference, $amount, $data);

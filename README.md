@@ -167,7 +167,8 @@ php artisan queue:work --stop-when-empty
 Com `PAYMENT_GATEWAY=boleto-api` a loja emite boletos no serviço **boleto-api** (API de boletos com
 CNAB 240 e webhooks assinados). O checkout passa a pedir o CPF ou CNPJ de quem paga (dígitos
 conferidos), a página do pedido mostra a linha digitável com botão de copiar e o link do PDF (só para
-o dono do pedido), e o pedido fica reservado até o vencimento mais `BOLETO_API_GRACE_DAYS` dias.
+o dono do pedido), e o pedido fica reservado até `BOLETO_API_GRACE_DAYS` dias úteis (padrão 3) depois do
+último dia de pagamento (vencimento no fim de semana vale até a segunda), tempo para o banco confirmar.
 
 ```dotenv
 PAYMENT_GATEWAY=boleto-api
@@ -192,7 +193,8 @@ curl -X POST "$BOLETO_API_URL/v1/webhooks" -H "Authorization: Bearer $BOLETO_API
   `title` e `X-Request-Id`, nunca o corpo (que pode trazer dados do pagador).
 - Webhook `Boleto-Signature: t=<unix>,v1=<HMAC-SHA256 de "t.corpo">`, ±5 min, `hash_equals`:
   `boleto.paid` aprova pelo valor pago, `boleto.canceled` recusa e cancela o pedido pendente,
-  `boleto.overdue` é só confirmado (202). Valor pago diferente do pedido fica como `rejected: amount mismatch`.
+  `boleto.overdue` é só confirmado (202). Pago com juros/multa (valor maior) aprova o pedido; valor menor fica como
+  `rejected: amount mismatch` no log de eventos para tratamento manual.
 
 Os e-mails do ciclo do pedido (confirmação, pagamento aprovado, cancelamento e alerta para os
 admins) também saem pela fila. Com `MAIL_MAILER=log` (padrão do `.env.example`) eles ficam em

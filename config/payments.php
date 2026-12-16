@@ -44,7 +44,8 @@ return [
             'key' => env('BOLETO_API_KEY', ''),
             'webhook_secret' => env('BOLETO_API_WEBHOOK_SECRET', ''),
             'due_days' => (int) env('BOLETO_API_DUE_DAYS', 3),
-            'grace_days' => (int) env('BOLETO_API_GRACE_DAYS', 2),
+            // business days after the last payable day, for the bank to confirm the payment
+            'grace_days' => (int) env('BOLETO_API_GRACE_DAYS', 3),
             'timeout' => (int) env('BOLETO_API_TIMEOUT', 10),
         ],
 
