@@ -2,6 +2,8 @@
 
 namespace App\Payments;
 
+use App\Calendar\BusinessDays;
+use App\Calendar\LocalBusinessDays;
 use App\Enums\PaymentStatus;
 use App\Models\Order;
 use App\Models\Payment;
@@ -43,12 +45,13 @@ final class BoletoApiGateway implements PaymentGateway
         private readonly int $dueDays = 3,
         private readonly int $graceBusinessDays = 3,
         private readonly int $timeoutSeconds = 10,
+        private readonly BusinessDays $businessDays = new LocalBusinessDays,
     ) {}
 
     /**
      * @param  array<string, mixed>  $config  payments.gateways.boleto-api
      */
-    public static function fromConfig(HttpFactory $http, array $config): self
+    public static function fromConfig(HttpFactory $http, array $config, ?BusinessDays $businessDays = null): self
     {
         foreach (['url' => 'BOLETO_API_URL', 'key' => 'BOLETO_API_KEY', 'webhook_secret' => 'BOLETO_API_WEBHOOK_SECRET'] as $field => $env) {
             if (trim((string) ($config[$field] ?? '')) === '') {
@@ -69,6 +72,7 @@ final class BoletoApiGateway implements PaymentGateway
             $dueDays,
             max(0, (int) ($config['grace_days'] ?? 3)),
             max(1, (int) ($config['timeout'] ?? 10)),
+            $businessDays ?? new LocalBusinessDays,
         );
     }
 
@@ -90,7 +94,12 @@ final class BoletoApiGateway implements PaymentGateway
 
         // Derived from the order, not from "now": a retry on another day sends the
         // same body, so the service replays the boleto instead of refusing the key.
-        $dueDate = $order->placed_at->copy()->setTimezone(self::TIMEZONE)->startOfDay()->addDays($this->dueDays);
+        // Rolled to the next banking business day, so the boleto is never due on a
+        // weekend or holiday (local and calendario-api share the banking rules, so
+        // the date does not change if a retry falls back to the local calendar).
+        $dueDate = $this->businessDays->nextBusinessDay(
+            $order->placed_at->copy()->setTimezone(self::TIMEZONE)->startOfDay()->addDays($this->dueDays),
+        );
 
         $response = $this->send(fn (PendingRequest $request) => $request
             ->withHeaders(['Idempotency-Key' => 'pedido-'.$order->number])
@@ -127,21 +136,19 @@ final class BoletoApiGateway implements PaymentGateway
     }
 
     /**
-     * Until when the order stays reserved: a boleto due on a weekend can be
-     * paid on the next Monday, and the bank confirms the payment a few
-     * business days later, so the grace period counts business days from
-     * the last day the boleto can be paid. Holidays are not considered; they
-     * only make the grace period one day shorter.
+     * Until when the order stays reserved: a boleto due on a weekend or
+     * holiday can be paid on the next business day, and the bank confirms
+     * the payment a few business days later, so the grace period counts
+     * banking business days (BusinessDays driver) from the last payable day.
      */
     public function expiresAt(Carbon $dueDate): Carbon
     {
-        $lastPayableDay = $dueDate->copy()->setTimezone(self::TIMEZONE)->startOfDay();
+        $lastPayableDay = $this->businessDays->nextBusinessDay($dueDate);
 
-        while ($lastPayableDay->isWeekend()) {
-            $lastPayableDay->addDay();
-        }
-
-        return $lastPayableDay->addWeekdays($this->graceBusinessDays)->endOfDay();
+        return Carbon::parse(
+            $this->businessDays->add($lastPayableDay, $this->graceBusinessDays)->toDateString(),
+            self::TIMEZONE,
+        )->endOfDay();
     }
 
     /**
