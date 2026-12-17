@@ -102,6 +102,7 @@ migra, semeia e espera o healthcheck. No WSL, clone dentro do Linux (`~/...`), n
 | Comando (WSL)          | Windows                      | Faz                                                   |
 |------------------------|------------------------------|-------------------------------------------------------|
 | `./dev.sh`             | `.\dev.ps1`                  | sobe a stack (padrão)                                 |
+| `./dev.sh validate`    | `.\dev.ps1 Validate`         | confere a loja num navegador de verdade ([detalhes](#validar-no-seu-pc)) |
 | `./dev.sh status`      | `.\dev.ps1 -Acao Status`     | containers e se o app responde                        |
 | `./dev.sh logs queue`  | `.\dev.ps1 -Acao Logs`       | acompanha os logs                                     |
 | `./dev.sh down`        | `.\dev.ps1 -Acao Down`       | para a stack (o banco fica)                           |
@@ -125,6 +126,37 @@ com os outros projetos do portfólio. O login `Matheus` / `123` é criado pelo `
 para todos os outros usuários. A stack local usa uma `APP_KEY` fixa de desenvolvimento
 definida no `compose.yaml` (assim `docker compose exec app php artisan ...` também funciona); fora dela,
 defina `APP_KEY` no ambiente.
+
+### Validar no seu PC
+
+Um comando sobe a stack (se ainda não estiver no ar) e percorre, num Chromium de verdade, os mesmos fluxos do e2e do CI com o login **Matheus / 123**: painel administrativo com produto criado e removido, vitrine, produto, carrinho, cadastro de cliente, cupom, checkout, pagamento aprovado pelo webhook assinado do gateway fake, meus pedidos, newsletter (inscrição e cancelamento pelo e-mail), contato, página 404, API com e sem token e as telas no celular.
+
+```bash
+./dev.sh validate          # WSL / Linux
+```
+
+```powershell
+.\dev.ps1 Validate         # Windows (PowerShell 5.1 ou 7)
+```
+
+Precisa, além do Docker, do **Node.js 20+** (Windows: `winget install OpenJS.NodeJS.LTS`; WSL: `nvm install --lts`). Na primeira vez o script instala as dependências de `e2e/` e baixa o Chromium do Playwright (~150 MB, alguns minutos); depois a validação leva cerca de um minuto. No WSL, se o Chromium reclamar de biblioteca do sistema: `cd e2e && sudo npx playwright install-deps chromium`, uma vez.
+
+Ao final aparece o resumo e onde está o resultado, numa pasta nova por execução (fora do Git):
+
+```text
+Validação: 11/11 fluxos ok
+Relatório: validacao/2026-12-17_2110/relatorio/index.html
+Prints:    validacao/2026-12-17_2110/screenshots
+```
+
+| Em `validacao/<data>/` | O que é |
+|---|---|
+| `relatorio/index.html` | relatório do Playwright: cada fluxo, passo a passo, com tempo e erro; abra no navegador |
+| `screenshots/` | um print de cada tela importante, numerados na ordem do fluxo (`desktop-01-admin-dashboard.png`, `desktop-10-order-paid.png`, `mobile-14b-cart.png`, …) |
+| `falhas/` | só quando algo falha: print da tela no momento do erro e o *trace* (`npx playwright show-trace <arquivo>.zip`, dentro de `e2e/`) |
+| `resultado.json` | o mesmo resultado em JSON |
+
+O código de saída é 0 quando tudo passou e diferente de 0 quando algum fluxo falhou (`FALHOU` com o nome do fluxo) ou não rodou por vir depois de uma falha. Cada execução cria um cliente e um pedido novos e repõe o estoque do produto comprado quando ele fica baixo, então pode rodar quantas vezes quiser no mesmo banco; para voltar ao zero, `./dev.sh reset -y`.
 
 ## Como rodar sem Docker
 
@@ -266,7 +298,9 @@ O CI roda em todo push e pull request para a `main`:
 - **Larastan** nível 6 em `app/`, `config/`, `database/` e `routes/`, sem baseline;
 - **Pest** contra um PostgreSQL 16 real, em PHP 8.3 e 8.4, após rodar as migrations;
 - **Docker Compose**: sobe a stack inteira, espera os healthchecks e faz smoke test da loja, da API,
-  do Mailpit e da fila — o ambiente documentado acima não apodrece.
+  do Mailpit e da fila — o ambiente documentado acima não apodrece;
+- **End-to-end**: o próprio `./dev.sh validate` (e depois o `.\dev.ps1 Validate`, no mesmo banco) contra a stack Docker,
+  com prints e relatório no artefato `e2e-screenshots`.
 
 ## Estrutura
 
