@@ -101,7 +101,7 @@ final class BoletoApiGateway implements PaymentGateway
                 ],
                 'amountCents' => $order->total_cents,
                 'dueDate' => $dueDate->toDateString(),
-            ]), 'issue');
+            ]), 'issue', ['order' => $order->number]);
 
         $boleto = $response->json();
         $id = is_array($boleto) ? ($boleto['id'] ?? null) : null;
@@ -145,6 +145,36 @@ final class BoletoApiGateway implements PaymentGateway
     }
 
     /**
+     * Cancels the boleto of an order that will not be paid anymore, so the
+     * customer cannot pay it by mistake. Safe to call more than once: a boleto
+     * already cancelled or paid answers 409, which is accepted here (a late
+     * payment still arrives as boleto.paid and is flagged for refund).
+     *
+     * @throws PaymentGatewayUnavailable when the service is down or failed (worth retrying)
+     * @throws ChargeCancellationRefused when the service refused it for good
+     */
+    public function cancel(Payment $payment): void
+    {
+        $response = $this->send(
+            fn (PendingRequest $request) => $request->post('/v1/boletos/'.rawurlencode($payment->reference).'/cancel'),
+            'cancel',
+            ['payment_id' => $payment->id, 'order_id' => $payment->order_id],
+            returnClientErrors: true,
+        );
+
+        if ($response->successful() || $response->status() === 409) {
+            return;
+        }
+
+        throw new ChargeCancellationRefused(sprintf(
+            'boleto-api refused to cancel boleto %s (HTTP %d, %s).',
+            $payment->reference,
+            $response->status(),
+            (string) $response->json('code', 'no code'),
+        ));
+    }
+
+    /**
      * The boleto's PDF as the service renders it.
      *
      * @throws PaymentGatewayUnavailable
@@ -173,27 +203,37 @@ final class BoletoApiGateway implements PaymentGateway
 
         $data = json_decode($body, true);
 
-        if (! is_array($data) || ! is_array($data['data'] ?? null)) {
+        if (! is_array($data) || ! is_string($data['type'] ?? null)) {
             throw InvalidWebhookPayload::malformed();
         }
 
-        $type = $data['type'] ?? null;
+        $type = $data['type'];
+
+        // Anything else (boleto.overdue, or an event type added to the service
+        // later) is acknowledged with 2xx so the service does not keep
+        // redelivering something the store does not act on.
+        if (! in_array($type, ['boleto.paid', 'boleto.canceled'], true)) {
+            throw new IgnoredWebhook($type);
+        }
+
         $eventId = $data['id'] ?? null;
-        $boleto = $data['data'];
+        $boleto = $data['data'] ?? null;
+
+        if (! is_string($eventId) || $eventId === '' || ! is_array($boleto)) {
+            throw InvalidWebhookPayload::malformed();
+        }
+
         $reference = $boleto['id'] ?? null;
 
-        if (! is_string($type) || ! is_string($eventId) || $eventId === '' || ! is_string($reference) || $reference === '') {
+        if (! is_string($reference) || $reference === '') {
             throw InvalidWebhookPayload::malformed();
         }
 
         $charged = $boleto['amountCents'] ?? null;
 
-        [$status, $amount] = match ($type) {
-            'boleto.paid' => [PaymentStatus::Approved, $boleto['payment']['amountPaidCents'] ?? null],
-            'boleto.canceled' => [PaymentStatus::Refused, $charged],
-            'boleto.overdue' => throw new IgnoredWebhook($type),
-            default => throw InvalidWebhookPayload::unsupportedType($type),
-        };
+        [$status, $amount] = $type === 'boleto.paid'
+            ? [PaymentStatus::Approved, $boleto['payment']['amountPaidCents'] ?? null]
+            : [PaymentStatus::Refused, $charged];
 
         if (! is_int($amount) || $amount < 0 || ! is_int($charged) || $charged < 0) {
             throw InvalidWebhookPayload::malformed();
@@ -221,10 +261,12 @@ final class BoletoApiGateway implements PaymentGateway
 
     /**
      * @param  callable(PendingRequest): Response  $call
+     * @param  array<string, mixed>  $context  identifiers for the logs (never the payer's data)
+     * @param  bool  $returnClientErrors  hand 4xx answers back to the caller instead of throwing
      *
      * @throws PaymentGatewayUnavailable
      */
-    private function send(callable $call, string $operation): Response
+    private function send(callable $call, string $operation, array $context = [], bool $returnClientErrors = false): Response
     {
         $request = $this->http->baseUrl($this->baseUrl)
             ->withToken($this->apiKey)
@@ -237,25 +279,39 @@ final class BoletoApiGateway implements PaymentGateway
         try {
             $response = $call($request);
         } catch (ConnectionException $e) {
-            Log::warning('boleto-api unreachable.', ['operation' => $operation, 'error' => $e->getMessage()]);
+            Log::warning('boleto-api unreachable.', ['operation' => $operation, ...$context, 'error' => $e->getMessage()]);
 
             throw new PaymentGatewayUnavailable('O serviço de boletos está fora do ar.', previous: $e);
         }
 
-        if (! $response->successful()) {
-            // Only the problem's code and title: the body may echo the payer's data.
-            Log::warning('boleto-api refused the request.', [
-                'operation' => $operation,
-                'status' => $response->status(),
-                'code' => $response->json('code'),
-                'title' => $response->json('title'),
-                'request_id' => $response->header('X-Request-Id'),
-            ]);
-
-            throw new PaymentGatewayUnavailable('O serviço de boletos recusou o pedido.');
+        if ($response->successful()) {
+            return $response;
         }
 
-        return $response;
+        // Only the problem's code and title: the body may echo the payer's data.
+        $details = [
+            'operation' => $operation,
+            ...$context,
+            'status' => $response->status(),
+            'code' => $response->json('code'),
+            'title' => $response->json('title'),
+            'request_id' => $response->header('X-Request-Id'),
+        ];
+
+        if ($response->json('code') === 'idempotency_key_reused') {
+            // The key pedido-<number> was used with another body: the order changed
+            // after its boleto was issued (or two stores share the API key). Retrying
+            // cannot fix it, someone has to look at the order.
+            Log::critical('boleto-api refused the order key: it was already used for another boleto.', $details);
+        } elseif (! ($returnClientErrors && $response->status() === 409)) {
+            Log::warning('boleto-api refused the request.', $details);
+        }
+
+        if ($returnClientErrors && $response->clientError()) {
+            return $response;
+        }
+
+        throw new PaymentGatewayUnavailable('O serviço de boletos recusou o pedido.');
     }
 
     /**

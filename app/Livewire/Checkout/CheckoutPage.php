@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Orders\CheckoutException;
 use App\Orders\PlaceOrder;
 use App\Orders\ShippingAddress;
+use App\Payments\OrderNotPayable;
 use App\Payments\PaymentGatewayUnavailable;
 use App\Payments\StartPayment;
 use App\ValueObjects\Money;
@@ -145,7 +146,7 @@ class CheckoutPage extends Component
 
         try {
             $payment = $startPayment->handle($order);
-        } catch (PaymentGatewayUnavailable) {
+        } catch (PaymentGatewayUnavailable|OrderNotPayable) {
             // The order (and its stock) is kept; the order page offers to try again.
             session()->flash('status', "Pedido {$order->number} recebido, mas não conseguimos gerar a cobrança agora. Tente de novo pela página do pedido.");
             $this->redirectRoute('orders.show', $order);

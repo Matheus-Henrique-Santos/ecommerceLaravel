@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Enums\OrderStatus;
 use App\Models\Order;
 use App\Payments\BoletoApiGateway;
+use App\Payments\OrderNotPayable;
 use App\Payments\PaymentGateway;
 use App\Payments\PaymentGatewayUnavailable;
 use App\Payments\StartPayment;
@@ -26,6 +27,9 @@ class OrderPaymentController extends Controller
 
         try {
             $startPayment->handle($order);
+        } catch (OrderNotPayable) {
+            // It expired between the page load and the click.
+            return to_route('orders.show', $order)->with('status', 'Este pedido não está mais aguardando pagamento.');
         } catch (PaymentGatewayUnavailable) {
             return to_route('orders.show', $order)->with('status', 'Ainda não conseguimos gerar a cobrança. Tente de novo em alguns minutos.');
         }

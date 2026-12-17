@@ -8,8 +8,11 @@ use App\Models\OrderItem;
 use App\Models\Payment;
 use App\Models\PaymentWebhookEvent;
 use App\Models\Product;
+use App\Models\User;
+use App\Notifications\Orders\RefundRequired;
 use App\Payments\HandlePaymentNotification;
 use App\Payments\PaymentNotification;
+use Illuminate\Support\Facades\Notification;
 
 function paymentFor(OrderStatus $orderStatus = OrderStatus::Pending, ?Product $product = null, int $quantity = 1): Payment
 {
@@ -89,13 +92,56 @@ it('does not approve when the paid amount differs from the charge', function () 
         ->and(PaymentWebhookEvent::sole()->isProcessed())->toBeTrue();
 });
 
-it('records approvals for cancelled orders as needing a refund', function () {
+it('flags a payment approved after its order was cancelled for refund and tells the admins', function () {
+    Notification::fake();
+    $admin = User::factory()->admin()->create();
+    $customer = User::factory()->create();
     $payment = paymentFor(OrderStatus::Cancelled);
 
-    expect(notify($payment, PaymentStatus::Approved))->toBe('approved: order cancelled, refund required');
+    expect(notify($payment, PaymentStatus::Approved))->toBe('paid after cancellation: refund required');
 
-    expect($payment->fresh()->status)->toBe(PaymentStatus::Approved)
+    expect($payment->fresh()->status)->toBe(PaymentStatus::PaidAfterCancellation)
+        ->and($payment->fresh()->paid_at)->not->toBeNull()
         ->and($payment->order->fresh()->status)->toBe(OrderStatus::Cancelled);
+    Notification::assertSentTo($admin, RefundRequired::class, fn (RefundRequired $n) => $n->order->is($payment->order)
+        && $n->receivedCents === 10_000);
+    Notification::assertNotSentTo($customer, RefundRequired::class);
+});
+
+it('flags a payment for refund even after its charge was cancelled or for less than the charge', function (PaymentStatus $paymentStatus, int $amount) {
+    Notification::fake();
+    User::factory()->admin()->create();
+    $payment = paymentFor(OrderStatus::Cancelled);
+    $payment->forceFill(['status' => $paymentStatus])->save();
+
+    expect(notify($payment, PaymentStatus::Approved, $amount))->toBe('paid after cancellation: refund required')
+        ->and($payment->fresh()->status)->toBe(PaymentStatus::PaidAfterCancellation);
+    Notification::assertSentTimes(RefundRequired::class, 1);
+})->with([
+    'charge cancelled first' => [PaymentStatus::Refused, 10_000],
+    'paid less than the charge' => [PaymentStatus::Pending, 9_000],
+]);
+
+it('asks for the refund only once', function () {
+    Notification::fake();
+    User::factory()->admin()->create();
+    $payment = paymentFor(OrderStatus::Cancelled);
+
+    notify($payment, PaymentStatus::Approved, eventId: 'evt_1');
+
+    expect(notify($payment, PaymentStatus::Approved, eventId: 'evt_2'))->toBe('ignored: payment already paid_after_cancellation')
+        ->and(notify($payment, PaymentStatus::Refused, eventId: 'evt_3'))->toBe('ignored: payment already paid_after_cancellation');
+    Notification::assertSentTimes(RefundRequired::class, 1);
+});
+
+it('renders the refund e-mail with the order and the amount received', function () {
+    $payment = paymentFor(OrderStatus::Cancelled);
+
+    $mail = (new RefundRequired($payment->order, 10_300))->toMail(User::factory()->admin()->create());
+
+    expect($mail->subject)->toBe("Reembolso necessário: pedido {$payment->order->number} pago após o cancelamento")
+        ->and((string) $mail->render())->toContain('R$ 103,00')
+        ->toContain($payment->reference);
 });
 
 it('ignores events for unknown payments', function () {

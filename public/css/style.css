@@ -467,6 +467,9 @@ footer .color-gray-text .footer-title {
 .order-status.is-paid, .order-status.is-delivered { background: #e8f5e9; color: #1b5e20; }
 .order-status.is-shipped { background: #e3f2fd; color: #0d47a1; }
 .order-status.is-cancelled { background: #fdecea; color: #b71c1c; }
+.order-status.is-approved { background: #e8f5e9; color: #1b5e20; }
+.order-status.is-refused { background: #fdecea; color: #b71c1c; }
+.order-status.is-paid_after_cancellation { background: #fff3e0; color: #8a3c00; white-space: normal; }
 
 /* Checkout coupon */
 .checkout-coupon { margin: 16px 0 8px; }

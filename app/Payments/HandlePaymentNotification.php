@@ -4,13 +4,17 @@ namespace App\Payments;
 
 use App\Enums\OrderStatus;
 use App\Enums\PaymentStatus;
+use App\Enums\Role;
 use App\Events\OrderPaid;
 use App\Models\Order;
 use App\Models\Payment;
 use App\Models\PaymentWebhookEvent;
+use App\Models\User;
+use App\Notifications\Orders\RefundRequired;
 use App\Orders\CancelOrder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Notification;
 
 /**
  * Applies a recorded webhook to its payment and order.
@@ -19,6 +23,10 @@ use Illuminate\Support\Facades\Log;
  * and the event is marked as processed in the same commit, so a job that is
  * retried or delivered twice finds `processed_at` set and does nothing.
  * Every decision is stored in `outcome` for auditing.
+ *
+ * A payment approved after its order was cancelled (a boleto paid before the
+ * bank processed its cancellation) is not ignored: the payment becomes
+ * paid_after_cancellation and the admins are e-mailed to refund it.
  */
 final class HandlePaymentNotification
 {
@@ -52,6 +60,16 @@ final class HandlePaymentNotification
 
     private function apply(Payment $payment, PaymentWebhookEvent $event): string
     {
+        if ($event->status === PaymentStatus::Approved && $payment->status !== PaymentStatus::Approved
+            && $payment->status !== PaymentStatus::PaidAfterCancellation) {
+            /** @var Order $order */
+            $order = Order::query()->lockForUpdate()->findOrFail($payment->order_id);
+
+            if ($order->status === OrderStatus::Cancelled) {
+                return $this->paidAfterCancellation($payment, $order, $event);
+            }
+        }
+
         if ($payment->status->isFinal()) {
             return "ignored: payment already {$payment->status->value}";
         }
@@ -72,6 +90,29 @@ final class HandlePaymentNotification
         return $event->status === PaymentStatus::Approved
             ? $this->approve($payment, $order)
             : $this->refuse($payment, $order);
+    }
+
+    /**
+     * The order's units are back in stock and may have been sold again, so the
+     * order is not revived: the money is refunded instead. Whatever amount came
+     * in (even less than the charge) has to go back to the customer.
+     */
+    private function paidAfterCancellation(Payment $payment, Order $order, PaymentWebhookEvent $event): string
+    {
+        $payment->forceFill(['status' => PaymentStatus::PaidAfterCancellation, 'paid_at' => now()])->save();
+
+        Log::warning('Payment received for a cancelled order; refund required.', [
+            'order' => $order->number,
+            'payment_id' => $payment->id,
+            'received_cents' => $event->amount_cents,
+        ]);
+
+        Notification::send(
+            User::query()->where('role', Role::Admin)->get(),
+            new RefundRequired($order, $event->amount_cents),
+        );
+
+        return 'paid after cancellation: refund required';
     }
 
     private function approve(Payment $payment, Order $order): string
