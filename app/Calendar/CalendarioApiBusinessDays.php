@@ -137,7 +137,7 @@ final class CalendarioApiBusinessDays implements BusinessDays
         /** @var array{etag: string|null, body: array<string, mixed>, at: int}|null $cached */
         $cached = $this->cache->get($key);
 
-        if ($cached !== null && time() - $cached['at'] < self::FRESH_SECONDS) {
+        if ($cached !== null && CarbonImmutable::now()->getTimestamp() - $cached['at'] < self::FRESH_SECONDS) {
             return $cached['body'];
         }
 
@@ -187,7 +187,7 @@ final class CalendarioApiBusinessDays implements BusinessDays
      */
     private function remember(string $key, ?string $etag, array $body): void
     {
-        $this->cache->put($key, ['etag' => $etag, 'body' => $body, 'at' => time()], self::KEEP_SECONDS);
+        $this->cache->put($key, ['etag' => $etag, 'body' => $body, 'at' => CarbonImmutable::now()->getTimestamp()], self::KEEP_SECONDS);
     }
 
     private static function etag(Response $response): ?string
