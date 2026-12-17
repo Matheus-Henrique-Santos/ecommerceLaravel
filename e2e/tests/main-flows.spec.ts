@@ -1,9 +1,9 @@
 import { expect, test } from '@playwright/test';
-import { artisan, DEV_LOGIN, expectLayoutIntact, expectNoServerError, shot, signIn, uniqueSuffix } from './helpers';
+import { artisan, DEV_LOGIN, ensureStock, expectLayoutIntact, expectNoServerError, shot, signIn, uniqueSuffix } from './helpers';
 
 test.describe.configure({ mode: 'serial' });
 
-test('the development login opens the back office and an admin creates a product', async ({ page }, info) => {
+test('the development login opens the back office and an admin creates and removes a product', async ({ page }, info) => {
     await signIn(page, DEV_LOGIN.username, DEV_LOGIN.password);
     await expect(page).toHaveURL(/\/admin$/);
     await expect(page.getByRole('heading', { name: 'Painel administrativo' })).toBeVisible();
@@ -28,8 +28,17 @@ test('the development login opens the back office and an admin creates a product
     await page.getByRole('button', { name: 'Salvar' }).click();
 
     await expect(page).toHaveURL(/\/admin\/produtos$/);
-    await expect(page.getByRole('cell', { name: `Cadeira Ergonômica ${sku}` })).toBeVisible();
+    const created = page.getByRole('row').filter({ hasText: sku });
+    await expect(created).toBeVisible();
     await expectNoServerError(page);
+
+    // Removed again, so that repeated runs do not fill the storefront with test products.
+    page.once('dialog', (dialog) => void dialog.accept());
+    await created.getByRole('button', { name: 'Remover' }).click();
+    await expect(created).toHaveCount(0);
+
+    // The next flows buy this one.
+    await ensureStock(page, 'CEL-LIT-064', 10);
 });
 
 test('a visitor signs up, buys with a coupon and sees the payment approved', async ({ page }, info) => {

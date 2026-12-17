@@ -4,13 +4,16 @@ import { expect, type Page, type TestInfo } from '@playwright/test';
 export const DEV_LOGIN = { username: 'Matheus', password: '123' };
 
 /**
- * Full-page screenshot kept as a CI artifact (e2e/screenshots), plus a small JPEG
- * copy (e2e/screenshots/review) that the CI also prints into the job log for review.
+ * Full-page screenshot: e2e/screenshots or, with `dev.sh validate`, the local report
+ * (SHOTS_DIR = validacao/<data>/screenshots). With REVIEW_DIR (CI), also a small JPEG
+ * copy, printed into the job log for review.
  */
 export async function shot(page: Page, info: TestInfo, name: string): Promise<void> {
     const file = `${info.project.name}-${name}`;
-    await page.screenshot({ path: `screenshots/${file}.png`, fullPage: true });
-    await page.screenshot({ path: `screenshots/review/${file}.jpg`, fullPage: true, type: 'jpeg', quality: 45 });
+    await page.screenshot({ path: `${process.env.SHOTS_DIR ?? 'screenshots'}/${file}.png`, fullPage: true });
+    if (process.env.REVIEW_DIR) {
+        await page.screenshot({ path: `${process.env.REVIEW_DIR}/${file}.jpg`, fullPage: true, type: 'jpeg', quality: 45 });
+    }
 }
 
 export async function signIn(page: Page, login: string, password: string): Promise<void> {
@@ -26,6 +29,29 @@ export function artisan(...args: string[]): string {
         cwd: '..',
         encoding: 'utf8',
     });
+}
+
+/**
+ * Makes sure a seeded product can still be bought, editing its stock in the back office
+ * when it is low: each run buys some, and a local database keeps what earlier runs sold.
+ * Needs an admin signed in.
+ */
+export async function ensureStock(page: Page, sku: string, minimum: number, restockTo = 40): Promise<void> {
+    const row = page.getByRole('row').filter({ has: page.getByRole('cell', { name: sku, exact: true }) });
+    const stock = async (): Promise<number> => {
+        await page.goto('/admin/produtos');
+        await page.getByLabel('Buscar produtos').fill(sku);
+        await expect(page.locator('.admin-table tbody tr')).toHaveCount(1);
+        await expect(row).toBeVisible();
+        return Number(await row.locator('td').nth(4).innerText());
+    };
+    if ((await stock()) >= minimum) return;
+
+    await row.getByRole('link', { name: 'Editar' }).click();
+    await page.getByLabel('Estoque').fill(String(restockTo));
+    await page.getByRole('button', { name: 'Salvar' }).click();
+    await expect(page).toHaveURL(/\/admin\/produtos$/);
+    expect(await stock()).toBe(restockTo);
 }
 
 export function uniqueSuffix(): string {
