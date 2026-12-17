@@ -94,8 +94,8 @@ it('keeps the payment pending so a late approval is flagged for refund', functio
         'HTTP_X_SIGNATURE' => $webhook['headers']['X-Signature'],
     ], content: $webhook['body'])->assertStatus(202);
 
-    expect($payment->fresh()->status)->toBe(PaymentStatus::Approved)
-        ->and(PaymentWebhookEvent::sole()->outcome)->toBe('approved: order cancelled, refund required');
+    expect($payment->fresh()->status)->toBe(PaymentStatus::PaidAfterCancellation)
+        ->and(PaymentWebhookEvent::sole()->outcome)->toBe('paid after cancellation: refund required');
 });
 
 it('is scheduled every five minutes', function () {
