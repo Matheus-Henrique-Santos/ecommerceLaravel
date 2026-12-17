@@ -203,27 +203,37 @@ final class BoletoApiGateway implements PaymentGateway
 
         $data = json_decode($body, true);
 
-        if (! is_array($data) || ! is_array($data['data'] ?? null)) {
+        if (! is_array($data) || ! is_string($data['type'] ?? null)) {
             throw InvalidWebhookPayload::malformed();
         }
 
-        $type = $data['type'] ?? null;
+        $type = $data['type'];
+
+        // Anything else (boleto.overdue, or an event type added to the service
+        // later) is acknowledged with 2xx so the service does not keep
+        // redelivering something the store does not act on.
+        if (! in_array($type, ['boleto.paid', 'boleto.canceled'], true)) {
+            throw new IgnoredWebhook($type);
+        }
+
         $eventId = $data['id'] ?? null;
-        $boleto = $data['data'];
+        $boleto = $data['data'] ?? null;
+
+        if (! is_string($eventId) || $eventId === '' || ! is_array($boleto)) {
+            throw InvalidWebhookPayload::malformed();
+        }
+
         $reference = $boleto['id'] ?? null;
 
-        if (! is_string($type) || ! is_string($eventId) || $eventId === '' || ! is_string($reference) || $reference === '') {
+        if (! is_string($reference) || $reference === '') {
             throw InvalidWebhookPayload::malformed();
         }
 
         $charged = $boleto['amountCents'] ?? null;
 
-        [$status, $amount] = match ($type) {
-            'boleto.paid' => [PaymentStatus::Approved, $boleto['payment']['amountPaidCents'] ?? null],
-            'boleto.canceled' => [PaymentStatus::Refused, $charged],
-            'boleto.overdue' => throw new IgnoredWebhook($type),
-            default => throw InvalidWebhookPayload::unsupportedType($type),
-        };
+        [$status, $amount] = $type === 'boleto.paid'
+            ? [PaymentStatus::Approved, $boleto['payment']['amountPaidCents'] ?? null]
+            : [PaymentStatus::Refused, $charged];
 
         if (! is_int($amount) || $amount < 0 || ! is_int($charged) || $charged < 0) {
             throw InvalidWebhookPayload::malformed();

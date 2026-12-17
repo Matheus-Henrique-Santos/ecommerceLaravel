@@ -707,7 +707,8 @@
             "enum": [
               "pending",
               "approved",
-              "refused"
+              "refused",
+              "paid_after_cancellation"
             ]
           },
           "label": {
