@@ -2,12 +2,16 @@
 
 namespace App\Providers;
 
+use App\Calendar\BusinessDays;
+use App\Calendar\CalendarioApiBusinessDays;
+use App\Calendar\LocalBusinessDays;
 use App\Models\User;
 use App\Payments\BoletoApiGateway;
 use App\Payments\FakeGatewayInProduction;
 use App\Payments\FakePaymentGateway;
 use App\Payments\PaymentGateway;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Contracts\Cache\Repository as Cache;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Http\Client\Factory as HttpFactory;
 use Illuminate\Http\Request;
@@ -32,8 +36,27 @@ class AppServiceProvider extends ServiceProvider
 
             return match ($driver) {
                 'fake' => new FakePaymentGateway((string) $config->get('payments.gateways.fake.webhook_secret')),
-                'boleto-api' => BoletoApiGateway::fromConfig($app->make(HttpFactory::class), (array) $config->get('payments.gateways.boleto-api')),
+                'boleto-api' => BoletoApiGateway::fromConfig(
+                    $app->make(HttpFactory::class),
+                    (array) $config->get('payments.gateways.boleto-api'),
+                    $app->make(BusinessDays::class),
+                ),
                 default => throw new InvalidArgumentException("Unsupported payment gateway [{$driver}]."),
+            };
+        });
+
+        $this->app->singleton(BusinessDays::class, function (Application $app): BusinessDays {
+            $config = $app->make('config');
+            $driver = (string) $config->get('calendar.driver');
+
+            return match ($driver) {
+                'local' => new LocalBusinessDays,
+                'calendario-api' => CalendarioApiBusinessDays::fromConfig(
+                    $app->make(HttpFactory::class),
+                    $app->make(Cache::class),
+                    (array) $config->get('calendar.drivers.calendario-api'),
+                ),
+                default => throw new InvalidArgumentException("Unsupported holiday driver [{$driver}]."),
             };
         });
     }

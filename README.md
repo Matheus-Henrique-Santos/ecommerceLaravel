@@ -167,16 +167,34 @@ php artisan queue:work --stop-when-empty
 Com `PAYMENT_GATEWAY=boleto-api` a loja emite boletos no serviço **boleto-api** (API de boletos com
 CNAB 240 e webhooks assinados). O checkout passa a pedir o CPF ou CNPJ de quem paga (dígitos
 conferidos), a página do pedido mostra a linha digitável com botão de copiar e o link do PDF (só para
-o dono do pedido), e o pedido fica reservado até `BOLETO_API_GRACE_DAYS` dias úteis (padrão 3) depois do
-último dia de pagamento (vencimento no fim de semana vale até a segunda), tempo para o banco confirmar.
+o dono do pedido), e o pedido fica reservado até `BOLETO_API_GRACE_DAYS` dias úteis bancários (padrão 3)
+depois do último dia de pagamento, tempo para o banco confirmar. O vencimento (dia do pedido + N) nunca
+cai em fim de semana ou feriado: vai para o próximo dia útil bancário.
 
 ```dotenv
 PAYMENT_GATEWAY=boleto-api
 BOLETO_API_URL=http://localhost:8160
 BOLETO_API_KEY=bo_...                 # chave com o escopo boletos:write
 BOLETO_API_WEBHOOK_SECRET=whsec_...   # devolvido uma única vez no cadastro do webhook
-BOLETO_API_DUE_DAYS=3                 # vencimento: dia do pedido (fuso de São Paulo) + N
+BOLETO_API_DUE_DAYS=3                 # vencimento: dia do pedido (fuso de São Paulo) + N, no próximo dia útil
 ```
+
+Os dias úteis seguem o calendário bancário (fins de semana, feriados nacionais, Sexta-feira Santa,
+segunda e terça de Carnaval e Corpus Christi; 24/12 e 31/12 continuam úteis, como na ANBIMA). Por
+padrão (`HOLIDAY_DRIVER=local`) a loja calcula tudo sozinha. Com o serviço **calendario-api** dá para
+usar um calendário próprio (feriado estadual ou municipal, recesso):
+
+```dotenv
+HOLIDAY_DRIVER=calendario-api
+CALENDARIO_API_URL=http://localhost:8150
+CALENDARIO_API_KEY=ca_...             # escopo calendars:read
+CALENDARIO_API_CALENDAR=banking       # ou o id de um calendário seu no serviço
+```
+
+As respostas ficam em cache por 24 h e depois são revalidadas por `ETag` (304 renova). Timeout de 2 s:
+serviço fora do ar, chave recusada ou resposta inesperada → cálculo local, com aviso no log. Com um
+calendário próprio, uma nova tentativa de emissão durante uma queda pode calcular outro vencimento; o
+boleto-api recusa a chave (`idempotency_key_reused`) e a loja registra um alerta `critical` com o pedido.
 
 Cadastre o webhook da loja no serviço só com os eventos que mudam o pagamento:
 
@@ -193,8 +211,16 @@ curl -X POST "$BOLETO_API_URL/v1/webhooks" -H "Authorization: Bearer $BOLETO_API
   `title` e `X-Request-Id`, nunca o corpo (que pode trazer dados do pagador).
 - Webhook `Boleto-Signature: t=<unix>,v1=<HMAC-SHA256 de "t.corpo">`, ±5 min, `hash_equals`:
   `boleto.paid` aprova pelo valor pago, `boleto.canceled` recusa e cancela o pedido pendente,
-  `boleto.overdue` é só confirmado (202). Pago com juros/multa (valor maior) aprova o pedido; valor menor fica como
-  `rejected: amount mismatch` no log de eventos para tratamento manual.
+  `boleto.overdue` e tipos que a loja não usa são só confirmados (202, sem reenvio). Pago com juros/multa
+  (valor maior) aprova o pedido; valor menor fica como `rejected: amount mismatch` no log de eventos para
+  tratamento manual.
+- A cobrança é aberta com o pedido travado (`lockForUpdate`): pedido que expirou entre a página e o clique
+  não gera boleto, e dois cliques geram um só.
+- Pedido cancelado ou expirado com boleto em aberto → o job `CancelBoletoCharge` cancela o boleto no
+  serviço (409 = já cancelado/pago; 5xx e queda → 5 tentativas com backoff; outro 4xx → falha e o log
+  traz o pedido para cancelar à mão).
+- Boleto pago **depois** do pedido cancelado (o banco liquidou antes de processar a baixa) → pagamento
+  `paid_after_cancellation` e e-mail para os admins devolverem o valor; o pedido não é reaberto.
 
 Os e-mails do ciclo do pedido (confirmação, pagamento aprovado, cancelamento e alerta para os
 admins) também saem pela fila. Com `MAIL_MAILER=log` (padrão do `.env.example`) eles ficam em
