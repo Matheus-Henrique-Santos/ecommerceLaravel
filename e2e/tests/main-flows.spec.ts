@@ -156,7 +156,7 @@ test('storefront, cart and back office on a phone @mobile', async ({ page }, inf
     await expect(page.locator('a[href*="/produto/"]').first()).toBeVisible();
     await shot(page, info, '13-shop');
 
-    await page.locator('a[href*="/produto/"]').first().click();
+    await page.locator('a[href*="/produto/smartphone-lite"]').first().click(); // the newest one is sold out
     await expectLayoutIntact(page);
     await page.getByRole('button', { name: 'Adicionar ao carrinho' }).click();
     await expect(page.getByRole('status')).toContainText(/carrinho/i);
