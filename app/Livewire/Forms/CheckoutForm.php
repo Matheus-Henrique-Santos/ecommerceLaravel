@@ -85,7 +85,7 @@ class CheckoutForm extends Form
     }
 
     /**
-     * Digits of the payer's CPF/CNPJ, or null when the gateway does not need
+     * The payer's CPF/CNPJ without mask, or null when the gateway does not need
      * it. Call after toAddress(), which validates the whole form.
      */
     public function payerDocument(): ?string

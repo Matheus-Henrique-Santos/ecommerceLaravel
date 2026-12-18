@@ -198,10 +198,11 @@ php artisan queue:work --stop-when-empty
 
 Com `PAYMENT_GATEWAY=boleto-api` a loja emite boletos no serviço **boleto-api** (API de boletos com
 CNAB 240 e webhooks assinados). O checkout passa a pedir o CPF ou CNPJ de quem paga (dígitos
-conferidos), a página do pedido mostra a linha digitável com botão de copiar e o link do PDF (só para
-o dono do pedido), e o pedido fica reservado até `BOLETO_API_GRACE_DAYS` dias úteis bancários (padrão 3)
-depois do último dia de pagamento, tempo para o banco confirmar. O vencimento (dia do pedido + N) nunca
-cai em fim de semana ou feriado: vai para o próximo dia útil bancário.
+conferidos; vale também o CNPJ com letras, emitido desde julho de 2026), a página do pedido mostra a
+linha digitável com botão de copiar e o link do PDF (só para o dono do pedido), e o pedido fica
+reservado até `BOLETO_API_GRACE_DAYS` dias úteis bancários (padrão 3) depois do último dia de
+pagamento, tempo para o banco confirmar. O vencimento (dia do pedido + N) nunca cai em fim de semana
+ou feriado: vai para o próximo dia útil bancário.
 
 ```dotenv
 PAYMENT_GATEWAY=boleto-api
