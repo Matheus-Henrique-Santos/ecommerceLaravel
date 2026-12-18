@@ -3,30 +3,27 @@
 namespace App\Support;
 
 /**
- * Brazilian taxpayer ids (CPF, 11 digits, or CNPJ, 14 digits) checked by
- * their verification digits. Masks are accepted and stripped; sequences of
- * one repeated digit are refused even though their digits add up.
+ * Brazilian taxpayer ids checked by their verification digits: CPF (11
+ * digits) or CNPJ (14 characters, of which the first 12 may be letters since
+ * July 2026, IN RFB 2.229/2024). Masks and lower case are accepted; sequences
+ * of one repeated digit are refused even though their digits add up.
  */
 final class TaxId
 {
     /**
-     * Digits only when the id is a valid CPF or CNPJ, null otherwise.
+     * Without mask and in upper case when the id is valid, null otherwise.
      */
     public static function normalize(string $value): ?string
     {
-        if (preg_match('/^[\d.\-\/\s]+$/', $value) !== 1) {
-            return null;
-        }
+        $id = strtoupper((string) preg_replace('/[.\-\/\s]/', '', $value));
 
-        $digits = (string) preg_replace('/\D/', '', $value);
-
-        $valid = match (strlen($digits)) {
-            11 => self::validCpf($digits),
-            14 => self::validCnpj($digits),
+        $valid = match (1) {
+            preg_match('/^\d{11}$/D', $id) => self::validCpf($id),
+            preg_match('/^[0-9A-Z]{12}\d{2}$/D', $id) => self::validCnpj($id),
             default => false,
         };
 
-        return $valid ? $digits : null;
+        return $valid ? $id : null;
     }
 
     /**
@@ -63,9 +60,13 @@ final class TaxId
         return true;
     }
 
-    private static function validCnpj(string $digits): bool
+    /**
+     * Each character is worth its ASCII code minus 48, so digits keep their
+     * own value and "A" is 17.
+     */
+    private static function validCnpj(string $id): bool
     {
-        if (self::isRepeated($digits)) {
+        if (self::isRepeated($id)) {
             return false;
         }
 
@@ -73,14 +74,14 @@ final class TaxId
             $sum = 0;
             $weight = $length - 7;
             for ($i = 0; $i < $length; $i++) {
-                $sum += (int) $digits[$i] * $weight;
+                $sum += (ord($id[$i]) - 48) * $weight;
                 $weight = $weight === 2 ? 9 : $weight - 1;
             }
 
             $rest = $sum % 11;
             $check = $rest < 2 ? 0 : 11 - $rest;
 
-            if ($check !== (int) $digits[$length]) {
+            if ($check !== (int) $id[$length]) {
                 return false;
             }
         }

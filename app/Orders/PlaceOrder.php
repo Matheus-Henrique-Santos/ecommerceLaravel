@@ -48,7 +48,7 @@ final class PlaceOrder
      * When `$checkoutToken` was already used by this customer, the existing
      * order is returned untouched (its `wasRecentlyCreated` is false).
      *
-     * `$customerDocument` is the payer's CPF/CNPJ (digits only), collected
+     * `$customerDocument` is the payer's CPF/CNPJ (without mask), collected
      * only when the payment gateway needs it.
      *
      * @throws CheckoutException

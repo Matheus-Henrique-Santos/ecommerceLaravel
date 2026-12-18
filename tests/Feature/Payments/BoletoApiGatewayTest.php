@@ -229,7 +229,7 @@ describe('checkout', function () {
             ->assertHasErrors('form.document');
 
         expect(Order::count())->toBe(0);
-    })->with(['empty' => [''], 'wrong digit' => ['529.982.247-24'], 'repeated' => ['111.111.111-11'], 'letters' => ['abc']]);
+    })->with(['empty' => [''], 'wrong digit' => ['529.982.247-24'], 'repeated' => ['111.111.111-11'], 'letters' => ['abc'], 'wrong digit with letters' => ['12.ABC.345/01DE-36']]);
 
     it('places the order and shows the boleto on the order page', function () {
         Http::fake(['boletos.test/v1/boletos' => Http::response(issuedBoleto(15_990), 201)]);
@@ -247,6 +247,20 @@ describe('checkout', function () {
             ->assertSee('99991.09000 00000.007000 00000.000171 1 12345678901234')
             ->assertSee('21/12/2026')
             ->assertSee(route('orders.boleto', $order));
+    });
+
+    it('sends a CNPJ with letters to the service in upper case', function () {
+        Http::fake(['boletos.test/v1/boletos' => Http::response(issuedBoleto(15_990), 201)]);
+
+        // A numeric keypad on phones would leave no way to type the letters.
+        $this->get(route('checkout'))->assertSee('wire:model="form.document" autocomplete="off" autocapitalize="characters"', false);
+
+        fillBoletoCheckout(Livewire::test(CheckoutPage::class), '12.abc.345/01de-35')
+            ->call('placeOrder')
+            ->assertHasNoErrors();
+
+        expect(Order::query()->sole()->customer_document)->toBe('12ABC34501DE35');
+        Http::assertSent(fn (HttpRequest $request) => $request['payer']['document'] === '12ABC34501DE35');
     });
 
     it('keeps the order when the service is down and lets the customer try again', function () {

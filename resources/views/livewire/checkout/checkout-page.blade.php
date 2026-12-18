@@ -61,8 +61,8 @@
             <h2>Pagamento por boleto</h2>
             <label>
                 CPF ou CNPJ de quem vai pagar
-                <input type="text" wire:model="form.document" inputmode="numeric" autocomplete="off" maxlength="18"
-                       placeholder="000.000.000-00" aria-describedby="document-hint"
+                <input type="text" wire:model="form.document" autocomplete="off" autocapitalize="characters" spellcheck="false"
+                       maxlength="18" placeholder="000.000.000-00" aria-describedby="document-hint"
                        @error('form.document') aria-invalid="true" @enderror>
             </label>
             <p id="document-hint" class="form-hint">O boleto é emitido em nome do pagador e vence em alguns dias; o pedido fica reservado até lá.</p>
