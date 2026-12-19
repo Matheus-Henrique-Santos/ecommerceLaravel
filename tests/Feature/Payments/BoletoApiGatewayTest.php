@@ -12,10 +12,13 @@ use App\Models\Payment;
 use App\Models\PaymentWebhookEvent;
 use App\Models\Product;
 use App\Models\User;
+use App\Notifications\Orders\OrderCancellation;
+use App\Notifications\Orders\PaymentConfirmed;
 use App\Notifications\Orders\RefundRequired;
 use App\Orders\CancelOrder;
 use App\Orders\ExpirePendingOrders;
 use App\Payments\BoletoApiGateway;
+use App\Payments\ChargeLookupRefused;
 use App\Payments\OrderNotPayable;
 use App\Payments\PaymentGateway;
 use App\Payments\PaymentGatewayUnavailable;
@@ -526,7 +529,10 @@ describe('cancelling the boleto of a cancelled order', function () {
     });
 
     it('cancels the boleto on the service when the order expires', function () {
-        Http::fake(['boletos.test/v1/boletos/'.BOLETO_ID.'/cancel' => Http::response(['id' => BOLETO_ID, 'status' => 'canceled'], 200)]);
+        Http::fake([
+            'boletos.test/v1/boletos/'.BOLETO_ID => Http::response(issuedBoleto(15_990), 200),
+            'boletos.test/v1/boletos/'.BOLETO_ID.'/cancel' => Http::response(['id' => BOLETO_ID, 'status' => 'canceled'], 200),
+        ]);
 
         expect(app(ExpirePendingOrders::class)->handle(now()->subMinutes(30)))->toBe([$this->order->number]);
 
@@ -563,21 +569,25 @@ describe('cancelling the boleto of a cancelled order', function () {
         Queue::assertNotPushed(CancelBoletoCharge::class);
     });
 
-    it('accepts a boleto that was already cancelled or paid', function () {
-        Http::fake(['*' => Http::response(['code' => 'not_cancelable', 'title' => 'Boleto não pode ser cancelado'], 409)]);
+    it('accepts a boleto that was already cancelled', function () {
+        Http::fake([
+            'boletos.test/v1/boletos/'.BOLETO_ID.'/cancel' => Http::response(['code' => 'not_cancelable'], 409),
+            'boletos.test/v1/boletos/'.BOLETO_ID => Http::response([...issuedBoleto(15_990), 'status' => 'canceled'], 200),
+        ]);
         $job = (new CancelBoletoCharge($this->payment))->withFakeQueueInteractions();
 
-        $job->handle(app(PaymentGateway::class));
+        app()->call([$job, 'handle']);
 
         $job->assertNotFailed();
-        Http::assertSentCount(1);
+        expect($this->payment->fresh()->status)->toBe(PaymentStatus::Pending)
+            ->and(PaymentWebhookEvent::count())->toBe(0);
     });
 
     it('retries with backoff when the service fails', function () {
         Http::fake(['*' => Http::response(['code' => 'unavailable'], 503)]);
         $job = new CancelBoletoCharge($this->payment);
 
-        expect(fn () => $job->handle(app(PaymentGateway::class)))->toThrow(PaymentGatewayUnavailable::class)
+        expect(fn () => app()->call([$job, 'handle']))->toThrow(PaymentGatewayUnavailable::class)
             ->and($job->tries)->toBe(5)
             ->and($job->backoff)->toBe([30, 120, 300, 900]);
     });
@@ -587,7 +597,7 @@ describe('cancelling the boleto of a cancelled order', function () {
         Http::fake(['*' => Http::response(['code' => 'boleto_not_found', 'title' => 'Boleto não encontrado'], 404)]);
         $job = (new CancelBoletoCharge($this->payment))->withFakeQueueInteractions();
 
-        $job->handle(app(PaymentGateway::class));
+        app()->call([$job, 'handle']);
 
         $job->assertFailed();
         Http::assertSentCount(1);
@@ -607,8 +617,116 @@ describe('cancelling the boleto of a cancelled order', function () {
         $job = new CancelBoletoCharge($this->payment);
         $this->payment->forceFill(['status' => PaymentStatus::Approved])->save();
 
-        $job->handle(app(PaymentGateway::class));
+        app()->call([$job, 'handle']);
 
         Http::assertNothingSent();
+    });
+});
+
+describe('boletos paid without the webhook arriving', function () {
+    beforeEach(function () {
+        Notification::fake();
+        useBoletoApi();
+        $this->admin = User::factory()->admin()->create();
+        $this->order = boletoOrder(['placed_at' => now()->subDays(6)]);
+        $this->payment = Payment::factory()->for($this->order)->create([
+            'gateway' => 'boleto-api',
+            'reference' => BOLETO_ID,
+            'expires_at' => now()->subMinute(),
+        ]);
+        $this->paid = fn (int $cents) => [...issuedBoleto(15_990), 'status' => 'paid',
+            'payer' => ['name' => 'Ana Souza', 'document' => '52998224725'],
+            'payment' => ['paidOn' => '2026-12-21', 'amountPaidCents' => $cents]];
+    });
+
+    it('approves the order instead of cancelling it', function (int $cents) {
+        Http::fake(['boletos.test/v1/boletos/'.BOLETO_ID => Http::response(($this->paid)($cents), 200)]);
+
+        expect(app(ExpirePendingOrders::class)->handle(now()->subMinutes(30)))->toBe([]);
+
+        expect($this->order->fresh()->status)->toBe(OrderStatus::Paid)
+            ->and($this->payment->fresh()->status)->toBe(PaymentStatus::Approved);
+        Notification::assertSentTo($this->order->user, PaymentConfirmed::class);
+        Notification::assertNotSentTo($this->order->user, OrderCancellation::class);
+        Http::assertNotSent(fn (HttpRequest $request) => $request->method() === 'POST');
+
+        // Kept for auditing, without the payer's data.
+        $event = PaymentWebhookEvent::query()->sole();
+        expect($event->payload['payment']['amountPaidCents'])->toBe($cents)
+            ->and(json_encode($event->payload))->not->toContain('52998224725');
+
+        // The webhook arriving after all changes nothing.
+        postBoletoWebhook(boletoWebhook('boleto.paid', ($this->paid)($cents)))->assertStatus(202);
+        Notification::assertSentToTimes($this->order->user, PaymentConfirmed::class, 1);
+    })->with(['the charge' => 15_990, 'with fine and interest' => 16_400]);
+
+    it('cancels the order of a boleto paid for less and asks for the refund', function () {
+        Http::fake([
+            'boletos.test/v1/boletos/'.BOLETO_ID.'/cancel' => Http::response(['code' => 'not_cancelable'], 409),
+            'boletos.test/v1/boletos/'.BOLETO_ID => Http::response(($this->paid)(9_000), 200),
+        ]);
+
+        expect(app(ExpirePendingOrders::class)->handle(now()->subMinutes(30)))->toBe([$this->order->number]);
+
+        expect($this->payment->fresh()->status)->toBe(PaymentStatus::PaidAfterCancellation);
+        Notification::assertSentTo($this->admin, RefundRequired::class, fn (RefundRequired $n) => $n->receivedCents === 9_000);
+    });
+
+    it('asks for the refund when the order is cancelled before the payment is known', function () {
+        Http::fake([
+            'boletos.test/v1/boletos/'.BOLETO_ID.'/cancel' => Http::response(['code' => 'not_cancelable'], 409),
+            'boletos.test/v1/boletos/'.BOLETO_ID => Http::response(($this->paid)(15_990), 200),
+        ]);
+
+        app(CancelOrder::class)->handle($this->order);
+
+        expect($this->payment->fresh()->status)->toBe(PaymentStatus::PaidAfterCancellation);
+        Notification::assertSentTimes(RefundRequired::class, 1);
+    });
+
+    it('keeps the order without a clear answer from the service', function (int $status, array $body) {
+        Http::fake(['*' => Http::response($body, $status)]);
+
+        expect(app(ExpirePendingOrders::class)->handle(now()->subMinutes(30)))->toBe([])
+            ->and($this->order->fresh()->status)->toBe(OrderStatus::Pending);
+    })->with([
+        'service down' => [503, ['code' => 'unavailable']],
+        'key without boletos:read' => [403, ['code' => 'scope_required']],
+        'unknown boleto' => [404, ['code' => 'boleto_not_found']],
+        'unknown status' => [200, ['id' => BOLETO_ID, 'status' => 'disputed', 'amountCents' => 15_990]],
+    ]);
+
+    it('expires the orders that do not depend on the service while it is down, and asks it only once', function () {
+        Http::fake(['*' => Http::response(['code' => 'unavailable'], 503)]);
+        $other = Payment::factory()->for(Order::factory()->create(['placed_at' => now()->subDays(7)]))
+            ->create(['gateway' => 'boleto-api', 'expires_at' => now()->subMinute()]);
+        $uncharged = Order::factory()->create(['placed_at' => now()->subHour()]);
+
+        expect(app(ExpirePendingOrders::class)->handle(now()->subMinutes(30)))->toBe([$uncharged->number])
+            ->and($other->order->fresh()->status)->toBe(OrderStatus::Pending);
+        // One boleto, with its 3 attempts.
+        Http::assertSentCount(3);
+    });
+
+    it('a boleto the service does not know does not hold the next ones', function () {
+        $unknown = Payment::factory()->for(Order::factory()->create(['placed_at' => now()->subDays(7)]))
+            ->create(['gateway' => 'boleto-api', 'reference' => 'perdido', 'expires_at' => now()->subMinute()]);
+        Http::fake([
+            'boletos.test/v1/boletos/perdido' => Http::response(['code' => 'boleto_not_found'], 404),
+            'boletos.test/v1/boletos/'.BOLETO_ID => Http::response(issuedBoleto(15_990), 200),
+            'boletos.test/v1/boletos/'.BOLETO_ID.'/cancel' => Http::response(['status' => 'canceled'], 200),
+        ]);
+
+        expect(app(ExpirePendingOrders::class)->handle(now()->subMinutes(30)))->toBe([$this->order->number])
+            ->and($unknown->order->fresh()->status)->toBe(OrderStatus::Pending);
+    });
+
+    it('does not take a refused lookup as a boleto that was not paid', function () {
+        Http::fake([
+            'boletos.test/v1/boletos/'.BOLETO_ID.'/cancel' => Http::response(['code' => 'not_cancelable'], 409),
+            'boletos.test/v1/boletos/'.BOLETO_ID => Http::response(['code' => 'scope_required'], 403),
+        ]);
+
+        expect(fn () => app()->call([new CancelBoletoCharge($this->payment), 'handle']))->toThrow(ChargeLookupRefused::class);
     });
 });
