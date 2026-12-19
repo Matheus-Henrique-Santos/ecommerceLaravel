@@ -213,7 +213,7 @@ test('the back office ships, delivers, cancels and refunds orders', async ({ pag
     page.once('dialog', (dialog) => void dialog.accept());
     await page.getByRole('button', { name: 'Registrar reembolso feito' }).click();
     await expect(page.getByRole('status').filter({ hasText: 'Reembolso registrado.' })).toBeFocused();
-    await expect(page.getByText('Reembolsado', { exact: true }).first()).toBeVisible();
+    await expect(page.getByText(/Reembolsado em \d/)).toBeVisible();
 });
 
 test('wrong password is refused with a message next to the field', async ({ page }, info) => {

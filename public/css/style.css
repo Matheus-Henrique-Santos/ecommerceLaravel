@@ -613,3 +613,9 @@ footer { padding-bottom: 32px; }
 /* Fields with an error, in every form (after the field rules on purpose) */
 main input[aria-invalid="true"], main select[aria-invalid="true"], main textarea[aria-invalid="true"],
 .newsletter-form input[aria-invalid="true"] { border-color: var(--cor-erro); outline-color: var(--cor-erro); }
+/* Order page of the back office */
+.admin-order > p { margin: 12px 0; }
+.admin-order .product-sku { overflow-wrap: anywhere; }
+.admin-order .cart-remove { padding-left: 0; }
+.admin-order .cart-summary h2:first-child { margin-top: 0; }
+.admin-stats + p { margin-top: 16px; }
