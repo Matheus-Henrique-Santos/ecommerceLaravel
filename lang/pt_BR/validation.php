@@ -1,0 +1,55 @@
+<?php
+
+// Rules the store uses (and their close relatives). A rule missing here falls back to English,
+// so add its message together with the rule.
+return [
+    'boolean' => 'O campo :attribute deve ser verdadeiro ou falso.',
+    'confirmed' => 'A confirmação do campo :attribute não confere.',
+    'date' => 'O campo :attribute deve ser uma data válida.',
+    'email' => 'O campo :attribute deve ser um e-mail válido, como nome@exemplo.com.',
+    'enum' => 'O valor escolhido para :attribute é inválido.',
+    'exists' => 'O valor escolhido para :attribute é inválido.',
+    'file' => 'O campo :attribute deve ser um arquivo.',
+    'image' => 'O campo :attribute deve ser uma imagem.',
+    'in' => 'O valor escolhido para :attribute é inválido.',
+    'integer' => 'O campo :attribute deve ser um número inteiro.',
+    'max' => [
+        'array' => 'O campo :attribute pode ter no máximo :max itens.',
+        'file' => 'O arquivo do campo :attribute pode ter no máximo :max kilobytes.',
+        'numeric' => 'O campo :attribute pode ser no máximo :max.',
+        'string' => 'O campo :attribute pode ter no máximo :max caracteres.',
+    ],
+    'mimes' => 'O campo :attribute deve ser um arquivo do tipo: :values.',
+    'min' => [
+        'array' => 'O campo :attribute deve ter pelo menos :min itens.',
+        'file' => 'O arquivo do campo :attribute deve ter pelo menos :min kilobytes.',
+        'numeric' => 'O campo :attribute deve ser pelo menos :min.',
+        'string' => 'O campo :attribute deve ter pelo menos :min caracteres.',
+    ],
+    'numeric' => 'O campo :attribute deve ser um número.',
+    'password' => [
+        'letters' => 'O campo :attribute deve ter pelo menos uma letra.',
+        'mixed' => 'O campo :attribute deve ter pelo menos uma letra maiúscula e uma minúscula.',
+        'numbers' => 'O campo :attribute deve ter pelo menos um número.',
+        'symbols' => 'O campo :attribute deve ter pelo menos um símbolo.',
+        'uncompromised' => 'Esta senha apareceu em um vazamento de dados. Escolha outra.',
+    ],
+    'regex' => 'O formato do campo :attribute é inválido.',
+    'required' => 'O campo :attribute é obrigatório.',
+    'string' => 'O campo :attribute deve ser um texto.',
+    'unique' => 'Já existe um cadastro com este valor no campo :attribute.',
+    'uploaded' => 'Não foi possível enviar o arquivo do campo :attribute.',
+
+    'attributes' => [
+        'category' => 'categoria',
+        'device_name' => 'nome do dispositivo',
+        'email' => 'e-mail',
+        'login' => 'usuário ou e-mail',
+        'name' => 'nome',
+        'page' => 'página',
+        'password' => 'senha',
+        'per_page' => 'itens por página',
+        'search' => 'busca',
+        'sort' => 'ordenação',
+    ],
+];
