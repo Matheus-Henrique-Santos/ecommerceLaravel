@@ -6,9 +6,12 @@ use App\Enums\OrderStatus;
 use App\Enums\PaymentStatus;
 use App\Models\Order;
 use App\Models\Payment;
+use App\Payments\BoletoApiGateway;
+use App\Payments\ChargeLookupRefused;
 use App\Payments\PaymentGatewayUnavailable;
 use App\Payments\ReconcileCharge;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -26,7 +29,7 @@ use Illuminate\Support\Facades\Log;
  * future, e.g. a boleto until its due date plus the grace days) is kept
  * pending past the usual deadline. After that, the provider is asked whether
  * it was paid before the order is cancelled: the webhook may have been lost.
- * While the provider does not answer, the order waits for the next run.
+ * Without a clear answer from the provider, the order waits.
  */
 final class ExpirePendingOrders
 {
@@ -40,20 +43,31 @@ final class ExpirePendingOrders
      */
     public function handle(CarbonInterface $placedBefore, int $limit = 200): array
     {
-        $ids = Order::query()
-            ->where('status', OrderStatus::Pending)
-            ->where('placed_at', '<', $placedBefore)
-            ->whereDoesntHave('payment', fn ($payment) => $payment->where('expires_at', '>', now()))
-            ->orderBy('placed_at')
-            ->limit($limit)
-            ->pluck('id');
+        // Orders without a boleto first: they do not depend on the provider, so a
+        // slow or failing one never holds their stock.
+        $ids = $this->due($placedBefore)->whereDoesntHave('payment', $this->openBoleto(...))->limit($limit)->pluck('id')
+            ->concat($this->due($placedBefore)->whereHas('payment', $this->openBoleto(...))->limit($limit)->pluck('id'));
 
         $expired = [];
 
         foreach ($ids as $id) {
             // Outside the transaction, so no row stays locked during the call.
-            if (! $this->isUnpaid($id)) {
+            try {
+                if (! $this->isUnpaid($id)) {
+                    continue;
+                }
+            } catch (ChargeLookupRefused $e) {
+                Log::error('Unpaid order not cancelled: check on the provider whether its charge was paid, then cancel it by hand.', [
+                    'order_id' => $id,
+                    'error' => $e->getMessage(),
+                ]);
+
                 continue;
+            } catch (PaymentGatewayUnavailable) {
+                // Only boletos are left in the list: they wait for the next run.
+                Log::warning('Orders paid by boleto kept for now: the provider did not answer.', ['order_id' => $id]);
+
+                break;
             }
 
             $number = DB::transaction(function () use ($id, $placedBefore): ?string {
@@ -83,8 +97,30 @@ final class ExpirePendingOrders
     }
 
     /**
+     * @return Builder<Order>
+     */
+    private function due(CarbonInterface $placedBefore): Builder
+    {
+        return Order::query()
+            ->where('status', OrderStatus::Pending)
+            ->where('placed_at', '<', $placedBefore)
+            ->whereDoesntHave('payment', fn ($payment) => $payment->where('expires_at', '>', now()))
+            ->orderBy('placed_at');
+    }
+
+    /**
+     * @param  Builder<Payment>  $payment
+     */
+    private function openBoleto(Builder $payment): void
+    {
+        $payment->where('gateway', BoletoApiGateway::NAME)->where('status', PaymentStatus::Pending);
+    }
+
+    /**
      * Paid in full: the order is paid now and stays. Paid for less: it is
      * cancelled like the others, and CancelBoletoCharge asks for the refund.
+     *
+     * @throws PaymentGatewayUnavailable when the provider did not say
      */
     private function isUnpaid(int $orderId): bool
     {
@@ -94,16 +130,7 @@ final class ExpirePendingOrders
             return true;
         }
 
-        try {
-            $settlement = $this->charges->settlement($payment);
-        } catch (PaymentGatewayUnavailable) {
-            Log::warning('Unpaid order kept for now: the provider could not confirm whether its charge was paid.', [
-                'order_id' => $orderId,
-                'payment_id' => $payment->id,
-            ]);
-
-            return false;
-        }
+        $settlement = $this->charges->settlement($payment);
 
         if ($settlement === null || $settlement->amountCents < $payment->amount_cents) {
             return true;

@@ -31,6 +31,8 @@ use Throwable;
  */
 final class BoletoApiGateway implements PaymentGateway
 {
+    public const NAME = 'boleto-api';
+
     public const SIGNATURE_HEADER = 'Boleto-Signature';
 
     public const SIGNATURE_TOLERANCE_SECONDS = 300;
@@ -78,7 +80,7 @@ final class BoletoApiGateway implements PaymentGateway
 
     public function name(): string
     {
-        return 'boleto-api';
+        return self::NAME;
     }
 
     public function requiresPayerDocument(): bool
@@ -188,9 +190,9 @@ final class BoletoApiGateway implements PaymentGateway
 
     /**
      * The payment the service has for a boleto, as its boleto.paid webhook would
-     * bring it. Null while it was not paid, or when the service refuses to tell
-     * (unknown boleto, key without boletos:read), which is already logged.
+     * bring it. Null only when the service says it was not paid.
      *
+     * @throws ChargeLookupRefused when the service does not tell (unknown boleto, key without boletos:read)
      * @throws PaymentGatewayUnavailable when the service is down or failed
      */
     public function settlement(Payment $payment): ?PaymentNotification
@@ -202,17 +204,28 @@ final class BoletoApiGateway implements PaymentGateway
             returnClientErrors: true,
         );
 
-        if (! $response->successful() || $response->json('status') !== 'paid') {
+        if (! $response->successful()) {
+            throw new ChargeLookupRefused(sprintf(
+                'boleto-api refused to look up boleto %s (HTTP %d, %s).',
+                $payment->reference,
+                $response->status(),
+                (string) $response->json('code', 'no code'),
+            ));
+        }
+
+        $status = $response->json('status');
+
+        if (in_array($status, ['registered', 'canceled'], true)) {
             return null;
         }
 
         $charged = $response->json('amountCents');
         $paid = $response->json('payment.amountPaidCents');
 
-        if (! is_int($charged) || ! is_int($paid) || $paid < 0) {
+        if ($status !== 'paid' || ! is_int($charged) || ! is_int($paid) || $paid < 0) {
             Log::error('boleto-api returned an unexpected boleto.', ['payment_id' => $payment->id, 'status' => $response->status()]);
 
-            throw new PaymentGatewayUnavailable('O serviço de boletos respondeu de forma inesperada.');
+            throw new ChargeLookupRefused('O serviço de boletos respondeu de forma inesperada.');
         }
 
         // Without the payer's data, unlike the full answer.

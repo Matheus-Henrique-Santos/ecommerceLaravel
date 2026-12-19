@@ -19,7 +19,7 @@ use Throwable;
  *
  * The service being down or failing (PaymentGatewayUnavailable) is retried
  * with backoff; any other refusal fails at once. When it gives up, the log
- * names the order so the boleto can be cancelled by hand.
+ * names the order so the boleto can be checked and cancelled by hand.
  *
  * A boleto that is not open anymore (409) may have been paid without the store
  * knowing: the service is asked, and a payment found there is flagged for
@@ -71,7 +71,7 @@ class CancelBoletoCharge implements ShouldQueue
 
     public function failed(?Throwable $e): void
     {
-        Log::error('Could not cancel the boleto of a cancelled order; cancel it on boleto-api by hand.', [
+        Log::error('Could not close the boleto of a cancelled order; check on boleto-api whether it was paid, and cancel it by hand.', [
             'payment_id' => $this->payment->id,
             'order_id' => $this->payment->order_id,
             'reference' => $this->payment->reference,

@@ -28,8 +28,9 @@ final class ReconcileCharge
 
     /**
      * The payment the provider has for the charge, or null when it was not
-     * paid (or the provider cannot tell).
+     * paid (or it belongs to a driver that is no longer configured).
      *
+     * @throws ChargeLookupRefused when the provider would not tell
      * @throws PaymentGatewayUnavailable when the provider could not be asked now
      */
     public function settlement(Payment $payment): ?PaymentNotification
