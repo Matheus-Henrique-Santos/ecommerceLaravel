@@ -154,13 +154,14 @@ final class BoletoApiGateway implements PaymentGateway
     /**
      * Cancels the boleto of an order that will not be paid anymore, so the
      * customer cannot pay it by mistake. Safe to call more than once: a boleto
-     * already cancelled or paid answers 409, which is accepted here (a late
-     * payment still arrives as boleto.paid and is flagged for refund).
+     * already cancelled or paid answers 409.
+     *
+     * @return bool false when the boleto was not open anymore: settlement() tells if it was paid
      *
      * @throws PaymentGatewayUnavailable when the service is down or failed (worth retrying)
      * @throws ChargeCancellationRefused when the service refused it for good
      */
-    public function cancel(Payment $payment): void
+    public function cancel(Payment $payment): bool
     {
         $response = $this->send(
             fn (PendingRequest $request) => $request->post('/v1/boletos/'.rawurlencode($payment->reference).'/cancel'),
@@ -169,8 +170,12 @@ final class BoletoApiGateway implements PaymentGateway
             returnClientErrors: true,
         );
 
-        if ($response->successful() || $response->status() === 409) {
-            return;
+        if ($response->successful()) {
+            return true;
+        }
+
+        if ($response->status() === 409) {
+            return false;
         }
 
         throw new ChargeCancellationRefused(sprintf(
@@ -179,6 +184,56 @@ final class BoletoApiGateway implements PaymentGateway
             $response->status(),
             (string) $response->json('code', 'no code'),
         ));
+    }
+
+    /**
+     * The payment the service has for a boleto, as its boleto.paid webhook would
+     * bring it. Null while it was not paid, or when the service refuses to tell
+     * (unknown boleto, key without boletos:read), which is already logged.
+     *
+     * @throws PaymentGatewayUnavailable when the service is down or failed
+     */
+    public function settlement(Payment $payment): ?PaymentNotification
+    {
+        $response = $this->send(
+            fn (PendingRequest $request) => $request->get('/v1/boletos/'.rawurlencode($payment->reference)),
+            'lookup',
+            ['payment_id' => $payment->id, 'order_id' => $payment->order_id],
+            returnClientErrors: true,
+        );
+
+        if (! $response->successful() || $response->json('status') !== 'paid') {
+            return null;
+        }
+
+        $charged = $response->json('amountCents');
+        $paid = $response->json('payment.amountPaidCents');
+
+        if (! is_int($charged) || ! is_int($paid) || $paid < 0) {
+            Log::error('boleto-api returned an unexpected boleto.', ['payment_id' => $payment->id, 'status' => $response->status()]);
+
+            throw new PaymentGatewayUnavailable('O serviço de boletos respondeu de forma inesperada.');
+        }
+
+        // Without the payer's data, unlike the full answer.
+        return new PaymentNotification(
+            'consulta-'.$payment->reference,
+            PaymentStatus::Approved,
+            $payment->reference,
+            self::settledAmount($paid, $charged),
+            ['source' => 'lookup', 'amountCents' => $charged, 'payment' => $response->json('payment')],
+        );
+    }
+
+    /**
+     * A boleto paid late carries the bank's fine and interest: anything at or
+     * above the charged amount settles the order. Less than that is reported as
+     * it is, so HandlePaymentNotification flags the mismatch. The amount
+     * actually received stays in the stored payload.
+     */
+    private static function settledAmount(int $paid, int $charged): int
+    {
+        return $paid >= $charged ? $charged : $paid;
     }
 
     /**
@@ -246,12 +301,8 @@ final class BoletoApiGateway implements PaymentGateway
             throw InvalidWebhookPayload::malformed();
         }
 
-        // A boleto paid late carries the bank's fine and interest: anything at or
-        // above the charged amount settles the order. Less than that is reported
-        // as it is, so HandlePaymentNotification flags the mismatch. The amount
-        // actually received stays in the stored payload.
-        if ($status === PaymentStatus::Approved && $amount >= $charged) {
-            $amount = $charged;
+        if ($status === PaymentStatus::Approved) {
+            $amount = self::settledAmount($amount, $charged);
         }
 
         return new PaymentNotification($eventId, $status, $reference, $amount, $data);

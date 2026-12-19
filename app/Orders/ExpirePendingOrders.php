@@ -3,9 +3,14 @@
 namespace App\Orders;
 
 use App\Enums\OrderStatus;
+use App\Enums\PaymentStatus;
 use App\Models\Order;
+use App\Models\Payment;
+use App\Payments\PaymentGatewayUnavailable;
+use App\Payments\ReconcileCharge;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 
 /**
  * Cancels orders that stayed unpaid past the deadline, returning their units
@@ -19,11 +24,16 @@ use Illuminate\Support\Facades\DB;
  *
  * An order whose charge can still be paid (payments.expires_at in the
  * future, e.g. a boleto until its due date plus the grace days) is kept
- * pending past the usual deadline.
+ * pending past the usual deadline. After that, the provider is asked whether
+ * it was paid before the order is cancelled: the webhook may have been lost.
+ * While the provider does not answer, the order waits for the next run.
  */
 final class ExpirePendingOrders
 {
-    public function __construct(private readonly CancelOrder $cancelOrder) {}
+    public function __construct(
+        private readonly CancelOrder $cancelOrder,
+        private readonly ReconcileCharge $charges,
+    ) {}
 
     /**
      * @return list<string> numbers of the orders that were cancelled
@@ -41,6 +51,11 @@ final class ExpirePendingOrders
         $expired = [];
 
         foreach ($ids as $id) {
+            // Outside the transaction, so no row stays locked during the call.
+            if (! $this->isUnpaid($id)) {
+                continue;
+            }
+
             $number = DB::transaction(function () use ($id, $placedBefore): ?string {
                 $order = Order::query()->lockForUpdate()->find($id);
 
@@ -65,5 +80,42 @@ final class ExpirePendingOrders
         }
 
         return $expired;
+    }
+
+    /**
+     * Paid in full: the order is paid now and stays. Paid for less: it is
+     * cancelled like the others, and CancelBoletoCharge asks for the refund.
+     */
+    private function isUnpaid(int $orderId): bool
+    {
+        $payment = Payment::query()->where('order_id', $orderId)->where('status', PaymentStatus::Pending)->first();
+
+        if ($payment === null) {
+            return true;
+        }
+
+        try {
+            $settlement = $this->charges->settlement($payment);
+        } catch (PaymentGatewayUnavailable) {
+            Log::warning('Unpaid order kept for now: the provider could not confirm whether its charge was paid.', [
+                'order_id' => $orderId,
+                'payment_id' => $payment->id,
+            ]);
+
+            return false;
+        }
+
+        if ($settlement === null || $settlement->amountCents < $payment->amount_cents) {
+            return true;
+        }
+
+        Log::warning('Payment found on the provider without its webhook.', [
+            'order_id' => $orderId,
+            'payment_id' => $payment->id,
+        ]);
+
+        $this->charges->apply($payment, $settlement);
+
+        return false;
     }
 }

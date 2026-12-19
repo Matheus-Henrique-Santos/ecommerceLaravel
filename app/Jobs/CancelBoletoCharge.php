@@ -7,6 +7,7 @@ use App\Models\Payment;
 use App\Payments\BoletoApiGateway;
 use App\Payments\ChargeCancellationRefused;
 use App\Payments\PaymentGateway;
+use App\Payments\ReconcileCharge;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Log;
@@ -17,10 +18,13 @@ use Throwable;
  * so it cannot be paid anymore.
  *
  * The service being down or failing (PaymentGatewayUnavailable) is retried
- * with backoff; a boleto already cancelled or paid (409) counts as done; any
- * other refusal fails at once. When it gives up, the log names the order so
- * the boleto can be cancelled by hand. The payment itself only changes when
- * the boleto.canceled (or a late boleto.paid) webhook arrives.
+ * with backoff; any other refusal fails at once. When it gives up, the log
+ * names the order so the boleto can be cancelled by hand.
+ *
+ * A boleto that is not open anymore (409) may have been paid without the store
+ * knowing: the service is asked, and a payment found there is flagged for
+ * refund like one that arrives by webhook. Otherwise the payment only changes
+ * when the boleto.canceled webhook arrives.
  */
 class CancelBoletoCharge implements ShouldQueue
 {
@@ -35,7 +39,7 @@ class CancelBoletoCharge implements ShouldQueue
 
     public function __construct(public Payment $payment) {}
 
-    public function handle(PaymentGateway $gateway): void
+    public function handle(PaymentGateway $gateway, ReconcileCharge $charges): void
     {
         if (! $gateway instanceof BoletoApiGateway) {
             Log::warning('Boleto left open: the boleto-api driver is no longer configured.', [
@@ -51,9 +55,17 @@ class CancelBoletoCharge implements ShouldQueue
         }
 
         try {
-            $gateway->cancel($this->payment);
+            $cancelled = $gateway->cancel($this->payment);
         } catch (ChargeCancellationRefused $e) {
             $this->fail($e);
+
+            return;
+        }
+
+        $settlement = $cancelled ? null : $charges->settlement($this->payment);
+
+        if ($settlement !== null) {
+            $charges->apply($this->payment, $settlement);
         }
     }
 
