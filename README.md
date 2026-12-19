@@ -259,8 +259,12 @@ curl -X POST "$BOLETO_API_URL/v1/webhooks" -H "Authorization: Bearer $BOLETO_API
 - A cobrança é aberta com o pedido travado (`lockForUpdate`): pedido que expirou entre a página e o clique
   não gera boleto, e dois cliques geram um só.
 - Pedido cancelado ou expirado com boleto em aberto → o job `CancelBoletoCharge` cancela o boleto no
-  serviço (409 = já cancelado/pago; 5xx e queda → 5 tentativas com backoff; outro 4xx → falha e o log
-  traz o pedido para cancelar à mão).
+  serviço (5xx e queda → 5 tentativas com backoff; outro 4xx → falha e o log traz o pedido para cancelar
+  à mão).
+- Webhook perdido não cancela pedido pago: antes de expirar um pedido com boleto, e quando o serviço
+  responde que o boleto não está mais aberto (409), a loja consulta o boleto (`boletos:read`). Pago → o
+  pedido é aprovado, ou vai para reembolso se já estava cancelado. Sem resposta
+  clara (fora do ar, chave sem o escopo) o pedido espera, com erro no log.
 - Boleto pago **depois** do pedido cancelado (o banco liquidou antes de processar a baixa) → pagamento
   `paid_after_cancellation` e e-mail para os admins devolverem o valor; o pedido não é reaberto. O reembolso
   feito é registrado em `/admin/pedidos`.
