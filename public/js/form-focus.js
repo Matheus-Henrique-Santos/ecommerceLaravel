@@ -10,7 +10,15 @@
     const INVALID = '[aria-invalid="true"]';
 
     const pageField = document.querySelector(`form[method="POST"] ${INVALID}`);
-    pageField?.focus();
+    if (pageField) {
+        pageField.focus();
+        // Going to the #section of the URL (as the newsletter form does) clears the focus once loaded.
+        window.addEventListener('load', () => {
+            requestAnimationFrame(() => {
+                if (document.activeElement === document.body) pageField.focus();
+            });
+        });
+    }
 
     document.addEventListener(
         'submit',
