@@ -172,10 +172,13 @@ cp .env.example .env          # ajuste DB_* para o seu Postgres
 php artisan key:generate
 php artisan migrate --seed   # cria o catálogo e as contas de demonstração
 php artisan storage:link     # expõe as imagens enviadas pelo painel em /storage
-php artisan serve
+php artisan serve --port=8050
+php artisan queue:work       # em outro terminal: e-mails e pagamentos
+php artisan schedule:work    # em outro terminal: expira pedidos não pagos
 ```
 
-A aplicação fica disponível em `http://localhost:8000` (`php artisan serve`).
+A aplicação fica disponível em `http://localhost:8050`. Se usar outra porta, mude também o `APP_URL`: os
+endereços das imagens enviadas e os links dos e-mails saem dele.
 
 Contas de demonstração (senha `password`): `admin@example.com` (acessa `/admin`, com os
 pedidos em `/admin/pedidos` e o cadastro de produtos em `/admin/produtos`) e `cliente@example.com`. Para dar acesso administrativo a uma conta existente:
@@ -209,10 +212,14 @@ ou feriado: vai para o próximo dia útil bancário.
 ```dotenv
 PAYMENT_GATEWAY=boleto-api
 BOLETO_API_URL=http://localhost:8160
-BOLETO_API_KEY=bo_...                 # chave com o escopo boletos:write
+BOLETO_API_KEY=bo_...                 # chave com os escopos boletos:write e boletos:read (o PDF é leitura)
 BOLETO_API_WEBHOOK_SECRET=whsec_...   # devolvido uma única vez no cadastro do webhook
 BOLETO_API_DUE_DAYS=3                 # vencimento: dia do pedido (fuso de São Paulo) + N, no próximo dia útil
 ```
+
+Na stack Docker estas variáveis (e as do calendario-api) vêm do `.env`; depois de mudar, rode `./dev.sh` de
+novo. Ali `localhost` é o próprio container: para um serviço que roda na sua máquina, use
+`http://host.docker.internal:8160`.
 
 Os dias úteis seguem o calendário bancário (fins de semana, feriados nacionais, Sexta-feira Santa,
 segunda e terça de Carnaval e Corpus Christi; 24/12 e 31/12 continuam úteis, como na ANBIMA). Por
@@ -262,6 +269,27 @@ Os e-mails do ciclo do pedido (confirmação, pagamento aprovado, cancelamento e
 admins) também saem pela fila. Com `MAIL_MAILER=log` (padrão do `.env.example`) eles ficam em
 `storage/logs/laravel.log`; para vê-los renderizados, aponte o SMTP para um Mailpit local.
 
+### Publicar
+
+A imagem (`docker build .`) fala HTTP na porta 8000 e espera um proxy reverso com HTTPS na frente (nginx,
+Caddy, Traefik, balanceador). Além do banco e do e-mail, defina:
+
+```dotenv
+APP_ENV=production
+APP_DEBUG=false
+APP_KEY=base64:...                    # php artisan key:generate --show
+APP_URL=https://sua-loja.exemplo      # links dos e-mails e das imagens
+TRUSTED_PROXIES=10.0.0.0/8            # endereço do proxy; * só se ninguém mais alcança a porta 8000
+PAYMENT_GATEWAY=boleto-api            # o gateway fake é recusado em produção
+```
+
+Sem `TRUSTED_PROXIES` as páginas saem com links `http://` (que o navegador bloqueia numa página HTTPS) e os
+limites por IP passam a valer para todos os visitantes juntos. O proxy precisa repassar o `Host` original e
+enviar `X-Forwarded-For` e `X-Forwarded-Proto`.
+
+São três processos com a mesma imagem e o mesmo ambiente: a loja, `php artisan queue:work --tries=3` e
+`php artisan schedule:work`.
+
 ## API REST v1
 
 A loja expõe uma API JSON em `/api/v1`, documentada em [`docs/openapi.json`](docs/openapi.json)
@@ -279,12 +307,12 @@ A loja expõe uma API JSON em `/api/v1`, documentada em [`docs/openapi.json`](do
 | GET    | `/api/v1/orders/{number}`     | Bearer       | pedido com itens, endereço e pagamento      |
 
 ```bash
-TOKEN=$(curl -s -X POST localhost:8000/api/v1/auth/tokens \
+TOKEN=$(curl -s -X POST localhost:8050/api/v1/auth/tokens \
   -H 'Content-Type: application/json' \
   -d '{"email":"cliente@example.com","password":"password","device_name":"terminal"}' | jq -r .token)
 
-curl -s 'localhost:8000/api/v1/products?search=cadeira&sort=menor-preco&per_page=5' | jq '.data[].price'
-curl -s localhost:8000/api/v1/orders -H "Authorization: Bearer $TOKEN" | jq '.data[].status'
+curl -s 'localhost:8050/api/v1/products?search=cadeira&sort=menor-preco&per_page=5' | jq '.data[].price'
+curl -s localhost:8050/api/v1/orders -H "Authorization: Bearer $TOKEN" | jq '.data[].status'
 ```
 
 ## Testes e qualidade
