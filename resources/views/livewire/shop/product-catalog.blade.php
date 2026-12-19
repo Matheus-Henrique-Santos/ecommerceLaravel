@@ -29,7 +29,7 @@
         @endif
     </form>
 
-    <p class="catalog-count" wire:loading.class="is-loading">
+    <p class="catalog-count" aria-live="polite" wire:loading.class="is-loading">
         {{ trans_choice('{0} Nenhum produto encontrado|{1} 1 produto encontrado|[2,*] :count produtos encontrados', $products->total(), ['count' => $products->total()]) }}
     </p>
 
@@ -37,7 +37,7 @@
         @foreach ($products as $product)
             <article class="catalog-card" wire:key="product-{{ $product->id }}">
                 <a href="{{ route('site.product', $product->slug) }}">
-                    <img src="{{ $product->image_url }}" alt="{{ $product->name }}">
+                    <img src="{{ $product->image_url }}" alt="">
                     <h2>{{ $product->name }}</h2>
                 </a>
                 <small>{{ $product->category->name }}</small>

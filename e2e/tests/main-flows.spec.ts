@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { artisan, DEV_LOGIN, ensureStock, expectLayoutIntact, expectNoServerError, shot, signIn, uniqueSuffix } from './helpers';
+import { artisan, DEV_LOGIN, ensureStock, expectFocusedError, expectLayoutIntact, expectNoServerError, shot, signIn, uniqueSuffix } from './helpers';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -16,6 +16,9 @@ test('the development login opens the back office and an admin creates and remov
 
     const sku = `E2E-${uniqueSuffix()}`.toUpperCase().slice(0, 20);
     await page.goto('/admin/produtos/novo');
+    await page.getByRole('button', { name: 'Salvar' }).click();
+    await expectFocusedError(page.getByLabel('Nome'), 'O campo nome é obrigatório.');
+    await shot(page, info, '02b-admin-product-errors');
     await page.getByLabel('Nome').fill(`Cadeira Ergonômica ${sku}`);
     const category = page.getByLabel('Categoria');
     const firstCategory = await category.locator('option').nth(1).getAttribute('value');
@@ -85,6 +88,14 @@ test('a visitor signs up, buys with a coupon and sees the payment approved', asy
     await page.getByRole('button', { name: 'Aplicar' }).click();
     await expect(page.getByText('Desconto', { exact: true })).toBeVisible();
 
+    // Refused: the focus goes to the first field to fix, and each error is tied to its field.
+    const confirm = page.getByRole('button', { name: 'Confirmar pedido' });
+    await confirm.focus();
+    await page.keyboard.press('Enter');
+    await expectFocusedError(page.getByLabel('CEP'), 'O campo CEP é obrigatório.');
+    await expect(page.getByLabel('Cidade')).toHaveAccessibleDescription('O campo cidade é obrigatório.');
+    await shot(page, info, '07b-checkout-errors');
+
     await page.getByLabel('CEP').fill('01310-100');
     await page.getByLabel('Estado').selectOption('SP');
     await page.getByLabel('Endereço').fill('Avenida Paulista');
@@ -92,7 +103,7 @@ test('a visitor signs up, buys with a coupon and sees the payment approved', asy
     await page.getByLabel('Bairro').fill('Bela Vista');
     await page.getByLabel('Cidade').fill('São Paulo');
     await shot(page, info, '08-checkout');
-    await page.getByRole('button', { name: 'Confirmar pedido' }).click();
+    await confirm.click();
 
     await expect(page).toHaveURL(/\/pedidos\//);
     const heading = page.getByRole('heading', { name: /^Pedido / });
@@ -120,7 +131,7 @@ test('a visitor signs up, buys with a coupon and sees the payment approved', asy
 test('wrong password is refused with a message next to the field', async ({ page }, info) => {
     await signIn(page, DEV_LOGIN.username, 'errada');
     await expect(page).toHaveURL(/\/entrar$/);
-    await expect(page.locator('.form-error').first()).toBeVisible();
+    await expectFocusedError(page.getByLabel('Usuário ou e-mail'), 'Usuário, e-mail ou senha incorretos.');
     await shot(page, info, '12-login-error');
 });
 
@@ -166,7 +177,7 @@ test('storefront, cart and back office on a phone @mobile', async ({ page }, inf
     await expectLayoutIntact(page);
     const badge = page.locator('.cart-counter-badge');
     await expect(badge).toHaveText(/\d+/);
-    await expect(badge).toHaveCSS('background-color', 'rgb(184, 142, 47)');
+    await expect(badge).toHaveCSS('background-color', 'rgb(134, 100, 26)');
     await shot(page, info, '14b-cart');
 
     await signIn(page, DEV_LOGIN.username, DEV_LOGIN.password);

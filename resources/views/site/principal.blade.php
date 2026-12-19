@@ -1,31 +1,17 @@
 @extends('site.layouts.app')
 
 @section('conteudo')
+<main>
     <div class="header-home">
         <div class="square-home">
 
             <div class="square-home-content">
-                <div>
-                    <h3>Nova Chegada</h3>
-                </div>
-                <div class="title-home">
-                    <div>
-                        <h1>
-                            Descubra nossa
-                        </h1>
-                    </div>
-                    <div>
-                        <h1>
-                            nova coleção
-                        </h1>
-                    </div>
-                </div>
-                <div>
-                    <p>
-                        Lorem ipsum dolor sit amet, consectetur adipiscing elit. Ut elit tellus, luctus nec ullamcorper
-                        mattis.
-                    </p>
-                </div>
+                <p class="header-eyebrow">Nova Chegada</p>
+                <h1>Descubra nossa <br>nova coleção</h1>
+                <p>
+                    Móveis, decoração e eletrônicos para a casa, com o estoque real de cada produto e entrega
+                    no endereço que você escolher.
+                </p>
             </div>
 
             <div class="square-home-btn">
@@ -34,14 +20,14 @@
         </div>
     </div>
 
-    <main class="main-home">
+    <div class="main-home">
         <div class="section-variety-home">
             <div class="section-title-home">
                 <h2>
                     Navegue pelas Variedades
                 </h2>
                 <p>
-                    Lorem ipsum dolor sit amet, consectetur adipiscing elit.
+                    Ideias para cada ambiente da casa.
                 </p>
             </div>
             <div class="section-img-home">
@@ -72,5 +58,6 @@
                 <p>Nenhum produto disponível no momento.</p>
             @endif
         </div>
-    </main>
+    </div>
+</main>
 @endsection

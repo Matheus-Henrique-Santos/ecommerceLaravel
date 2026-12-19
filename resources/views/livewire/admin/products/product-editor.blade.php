@@ -1,13 +1,13 @@
 <form wire:submit="save" class="admin-form" novalidate>
     <label>
         Nome
-        <input type="text" wire:model="form.name" maxlength="255" required>
+        <input type="text" wire:model="form.name" @error('form.name') aria-invalid="true" aria-describedby="product-name-error" @enderror maxlength="255" required>
     </label>
-    @error('form.name') <p class="form-error">{{ $message }}</p> @enderror
+    @error('form.name') <p class="form-error" id="product-name-error">{{ $message }}</p> @enderror
 
     <label>
         Categoria
-        <select wire:model="form.categoryId" required>
+        <select wire:model="form.categoryId" @error('form.categoryId') aria-invalid="true" aria-describedby="product-category-error" @enderror required>
             <option value="">Selecione…</option>
             @foreach ($categories as $category)
                 <option value="{{ $category->id }}">
@@ -16,40 +16,40 @@
             @endforeach
         </select>
     </label>
-    @error('form.categoryId') <p class="form-error">{{ $message }}</p> @enderror
+    @error('form.categoryId') <p class="form-error" id="product-category-error">{{ $message }}</p> @enderror
 
     <div class="admin-form-row">
         <label>
             SKU
-            <input type="text" wire:model="form.sku" maxlength="64" required>
+            <input type="text" wire:model="form.sku" @error('form.sku') aria-invalid="true" aria-describedby="product-sku-error" @enderror maxlength="64" required>
         </label>
 
         <label>
             Preço (R$)
-            <input type="text" inputmode="decimal" wire:model="form.price" placeholder="1.299,90" required>
+            <input type="text" inputmode="decimal" wire:model="form.price" @error('form.price') aria-invalid="true" aria-describedby="product-price-error" @enderror placeholder="1.299,90" required>
         </label>
 
         <label>
             Estoque
-            <input type="number" min="0" step="1" wire:model="form.stock" required>
+            <input type="number" min="0" step="1" wire:model="form.stock" @error('form.stock') aria-invalid="true" aria-describedby="product-stock-error" @enderror required>
         </label>
     </div>
-    @error('form.sku') <p class="form-error">{{ $message }}</p> @enderror
-    @error('form.price') <p class="form-error">{{ $message }}</p> @enderror
-    @error('form.stock') <p class="form-error">{{ $message }}</p> @enderror
+    @error('form.sku') <p class="form-error" id="product-sku-error">{{ $message }}</p> @enderror
+    @error('form.price') <p class="form-error" id="product-price-error">{{ $message }}</p> @enderror
+    @error('form.stock') <p class="form-error" id="product-stock-error">{{ $message }}</p> @enderror
 
     <label>
         Descrição
-        <textarea wire:model="form.description" rows="5" maxlength="5000"></textarea>
+        <textarea wire:model="form.description" @error('form.description') aria-invalid="true" aria-describedby="product-description-error" @enderror rows="5" maxlength="5000"></textarea>
     </label>
-    @error('form.description') <p class="form-error">{{ $message }}</p> @enderror
+    @error('form.description') <p class="form-error" id="product-description-error">{{ $message }}</p> @enderror
 
     <label>
         Imagem (JPG, PNG ou WebP, até 2 MB)
-        <input type="file" wire:model="form.image" accept="image/jpeg,image/png,image/webp">
+        <input type="file" wire:model="form.image" @error('form.image') aria-invalid="true" aria-describedby="product-image-error" @enderror accept="image/jpeg,image/png,image/webp">
     </label>
     <p wire:loading wire:target="form.image">Enviando imagem…</p>
-    @error('form.image') <p class="form-error">{{ $message }}</p> @enderror
+    @error('form.image') <p class="form-error" id="product-image-error">{{ $message }}</p> @enderror
 
     @if ($form->product?->image_path)
         <figure class="admin-current-image">

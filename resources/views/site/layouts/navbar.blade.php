@@ -28,7 +28,7 @@
     <div class="icons-nav">
 
         <span class="account-menu">
-            <img src="{{ asset('img/navbar/person.svg') }}" alt="Minha conta">
+            <img src="{{ asset('img/navbar/person.svg') }}" alt="">
             @auth
                 <span>{{ auth()->user()->name }}</span>
                 <a href="{{ route('orders.index') }}">Meus pedidos</a>

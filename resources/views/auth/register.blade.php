@@ -11,21 +11,21 @@
 
         <label>
             Nome
-            <input type="text" name="name" value="{{ old('name') }}" required autofocus autocomplete="name">
+            <input type="text" name="name" @error('name') aria-invalid="true" aria-describedby="register-name-error" @enderror value="{{ old('name') }}" required autofocus autocomplete="name">
         </label>
-        @error('name') <p class="form-error">{{ $message }}</p> @enderror
+        @error('name') <p class="form-error" id="register-name-error">{{ $message }}</p> @enderror
 
         <label>
             E-mail
-            <input type="email" name="email" value="{{ old('email') }}" required autocomplete="username">
+            <input type="email" name="email" @error('email') aria-invalid="true" aria-describedby="register-email-error" @enderror value="{{ old('email') }}" required autocomplete="username">
         </label>
-        @error('email') <p class="form-error">{{ $message }}</p> @enderror
+        @error('email') <p class="form-error" id="register-email-error">{{ $message }}</p> @enderror
 
         <label>
             Senha
-            <input type="password" name="password" required autocomplete="new-password">
+            <input type="password" name="password" @error('password') aria-invalid="true" aria-describedby="register-password-error" @enderror required autocomplete="new-password">
         </label>
-        @error('password') <p class="form-error">{{ $message }}</p> @enderror
+        @error('password') <p class="form-error" id="register-password-error">{{ $message }}</p> @enderror
 
         <label>
             Confirme a senha

@@ -6,6 +6,7 @@
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <link rel="stylesheet" href="{{ asset('css/style.css') }}">
         <link rel="shortcut icon" href="{{asset ('img/favicon.ico')}}" type="image/x-icon">
+        <script src="{{ asset('js/form-focus.js') }}" defer></script>
     </head>
 
     <body>

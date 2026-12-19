@@ -131,6 +131,8 @@ defina `APP_KEY` no ambiente.
 
 Um comando sobe a stack (se ainda não estiver no ar) e percorre, num Chromium de verdade, os mesmos fluxos do e2e do CI com o login **Matheus / 123**: painel administrativo com produto criado e removido, vitrine, produto, carrinho, cadastro de cliente, cupom, checkout, pagamento aprovado pelo webhook assinado do gateway fake, meus pedidos, newsletter (inscrição e cancelamento pelo e-mail), contato, página 404, API com e sem token e as telas no celular.
 
+Cada tela capturada (inclusive com os erros de formulário à mostra) também passa pelo **axe-core**: qualquer violação das regras WCAG 2.1 A/AA que ele detecta (contraste, rótulos, ARIA) derruba o fluxo e aparece no relatório com o elemento e o motivo.
+
 ```bash
 ./dev.sh validate          # WSL / Linux
 ```
