@@ -16,6 +16,9 @@ x-app: &app
     target: dev
   image: ecommerce-laravel:local
   restart: unless-stopped
+  # Services running on this machine, as http://host.docker.internal:<port>.
+  extra_hosts:
+    - "host.docker.internal:host-gateway"
   volumes:
     - storage:/var/www/html/storage/app
   environment: &app-env
@@ -40,8 +43,22 @@ x-app: &app
     MAIL_HOST: mailpit
     MAIL_PORT: 1025
     MAIL_FROM_ADDRESS: loja@example.com
-    PAYMENT_GATEWAY: fake
-    PAYMENT_FAKE_WEBHOOK_SECRET: local-dev-webhook-secret
+    # Read from .env (the file itself is not in the image). An address must be
+    # reachable from inside the container: localhost here is the container.
+    PAYMENT_GATEWAY: ${PAYMENT_GATEWAY:-fake}
+    PAYMENT_FAKE_WEBHOOK_SECRET: ${PAYMENT_FAKE_WEBHOOK_SECRET:-local-dev-webhook-secret}
+    PENDING_ORDER_TTL_MINUTES: ${PENDING_ORDER_TTL_MINUTES:-30}
+    BOLETO_API_URL: ${BOLETO_API_URL:-}
+    BOLETO_API_KEY: ${BOLETO_API_KEY:-}
+    BOLETO_API_WEBHOOK_SECRET: ${BOLETO_API_WEBHOOK_SECRET:-}
+    BOLETO_API_DUE_DAYS: ${BOLETO_API_DUE_DAYS:-3}
+    BOLETO_API_GRACE_DAYS: ${BOLETO_API_GRACE_DAYS:-3}
+    BOLETO_API_TIMEOUT: ${BOLETO_API_TIMEOUT:-10}
+    HOLIDAY_DRIVER: ${HOLIDAY_DRIVER:-local}
+    CALENDARIO_API_URL: ${CALENDARIO_API_URL:-}
+    CALENDARIO_API_KEY: ${CALENDARIO_API_KEY:-}
+    CALENDARIO_API_CALENDAR: ${CALENDARIO_API_CALENDAR:-banking}
+    CALENDARIO_API_TIMEOUT: ${CALENDARIO_API_TIMEOUT:-2}
 
 services:
   app:

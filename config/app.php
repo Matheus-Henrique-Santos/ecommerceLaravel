@@ -68,6 +68,21 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Trusted Proxies
+    |--------------------------------------------------------------------------
+    |
+    | Addresses (or CIDR ranges), separated by commas, of the reverse proxies
+    | in front of the store, or "*" when only the proxy can reach it. Their
+    | X-Forwarded-For/-Proto/-Port headers tell the visitor's address and that
+    | the page is on HTTPS. Empty: the headers are ignored, since anyone could
+    | send them.
+    |
+    */
+
+    'trusted_proxies' => env('TRUSTED_PROXIES', ''),
+
+    /*
+    |--------------------------------------------------------------------------
     | Application Timezone
     |--------------------------------------------------------------------------
     |

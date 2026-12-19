@@ -14,6 +14,7 @@ use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\Cache\Repository as Cache;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Http\Client\Factory as HttpFactory;
+use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
@@ -74,6 +75,8 @@ class AppServiceProvider extends ServiceProvider
             self::ensurePaymentGatewayAllowed((string) config('payments.default'), $this->app->isProduction());
         }
 
+        self::trustProxies((string) config('app.trusted_proxies'));
+
         Gate::define('access-admin', fn (User $user): bool => $user->isAdmin());
 
         // Authenticated clients are limited per account, anonymous ones per IP.
@@ -95,6 +98,23 @@ class AppServiceProvider extends ServiceProvider
         Password::defaults(fn () => $this->app->isProduction()
             ? Password::min(8)->letters()->mixedCase()->numbers()->uncompromised()
             : Password::min(8)->letters()->numbers());
+    }
+
+    /**
+     * Behind a proxy that ends HTTPS, the links would be http:// (blocked as mixed
+     * content) and every visitor would share the proxy's address, hence the limits
+     * per IP. The Host is not taken from a header: the proxy must pass the original.
+     */
+    public static function trustProxies(string $proxies): void
+    {
+        $proxies = array_values(array_filter(array_map(trim(...), explode(',', $proxies))));
+
+        if ($proxies === []) {
+            return;
+        }
+
+        TrustProxies::at($proxies === ['*'] ? '*' : $proxies);
+        TrustProxies::withHeaders(Request::HEADER_X_FORWARDED_FOR | Request::HEADER_X_FORWARDED_PROTO | Request::HEADER_X_FORWARDED_PORT);
     }
 
     /**
