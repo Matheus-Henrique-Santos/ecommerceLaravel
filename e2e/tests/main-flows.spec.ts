@@ -50,7 +50,7 @@ test('the development login opens the back office and an admin creates and remov
     await expect(created).toHaveCount(0);
 
     // The next flows buy this one.
-    await ensureStock(page, 'CEL-LIT-064', 10);
+    await ensureStock(page, 'CEL-LIT-064', 12);
 });
 
 test('a visitor signs up, buys with a coupon and sees the payment approved', async ({ page }, info) => {
@@ -152,6 +152,70 @@ test('a visitor signs up, buys with a coupon and sees the payment approved', asy
     await shot(page, info, '11-my-orders');
 });
 
+test('the back office ships, delivers, cancels and refunds orders', async ({ page }, info) => {
+    const paidOrder = async (): Promise<string> => {
+        await signIn(page, 'cliente@example.com', 'password');
+        await page.goto('/produto/smartphone-lite-64-gb');
+        await page.getByRole('button', { name: 'Adicionar ao carrinho' }).click();
+        await expect(page.getByRole('status')).toContainText(/carrinho/i);
+        await page.goto('/checkout');
+        await page.getByLabel('CEP').fill('01310-100');
+        await page.getByLabel('Estado').selectOption('SP');
+        await page.getByLabel('Endereço').fill('Avenida Paulista');
+        await page.getByLabel('Número').fill('1000');
+        await page.getByLabel('Bairro').fill('Bela Vista');
+        await page.getByLabel('Cidade').fill('São Paulo');
+        await page.getByRole('button', { name: 'Confirmar pedido' }).click();
+        await expect(page).toHaveURL(/\/pedidos\//);
+        const number = page.url().split('/').pop() ?? '';
+        artisan('payments:simulate', number);
+        await expect(async () => {
+            await page.reload();
+            await expect(page.getByText('Pago', { exact: true }).first()).toBeVisible({ timeout: 1_000 });
+        }).toPass({ timeout: 30_000 });
+        await page.getByRole('button', { name: 'Sair' }).click();
+        return number;
+    };
+    const open = async (number: string): Promise<void> => {
+        await page.goto('/admin/pedidos?situacao=paid');
+        await page.getByLabel('Buscar pedidos').fill(number);
+        await expect(page.locator('.cart-table tbody tr')).toHaveCount(1);
+        await page.getByRole('link', { name: number }).click();
+        await expect(page.getByRole('heading', { name: `Pedido ${number}` })).toBeVisible();
+    };
+
+    const shipped = await paidOrder();
+    const refunded = await paidOrder();
+
+    await signIn(page, DEV_LOGIN.username, DEV_LOGIN.password);
+    await page.getByRole('link', { name: 'Gerenciar pedidos' }).click();
+    await expect(page.getByRole('heading', { name: 'Pedidos', exact: true })).toBeVisible();
+    await expect(page.getByRole('link', { name: shipped })).toBeVisible();
+    await expectLayoutIntact(page);
+    await shot(page, info, '11b-admin-orders');
+
+    await open(shipped);
+    await shot(page, info, '11c-admin-order-paid');
+    await page.getByLabel('Código de rastreio').fill('AA123456785BR');
+    await page.getByRole('button', { name: 'Marcar como enviado' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Pedido marcado como enviado.' })).toBeFocused();
+    page.once('dialog', (dialog) => void dialog.accept());
+    await page.getByRole('button', { name: 'Marcar como entregue' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Entrega registrada.' })).toBeFocused();
+    await expect(page.getByText('AA123456785BR')).toBeVisible();
+    await shot(page, info, '11d-admin-order-delivered');
+
+    await open(refunded);
+    page.once('dialog', (dialog) => void dialog.accept());
+    await page.getByRole('button', { name: 'Cancelar pedido' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Pedido cancelado.' })).toBeFocused();
+    await shot(page, info, '11e-admin-order-refund');
+    page.once('dialog', (dialog) => void dialog.accept());
+    await page.getByRole('button', { name: 'Registrar reembolso feito' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Reembolso registrado.' })).toBeFocused();
+    await expect(page.getByText('Reembolsado', { exact: true }).first()).toBeVisible();
+});
+
 test('wrong password is refused with a message next to the field', async ({ page }, info) => {
     await signIn(page, DEV_LOGIN.username, 'errada');
     await expect(page).toHaveURL(/\/entrar$/);
@@ -209,4 +273,12 @@ test('storefront, cart and back office on a phone @mobile', async ({ page }, inf
     await page.goto('/admin/produtos');
     await expectLayoutIntact(page);
     await shot(page, info, '15-admin-products');
+
+    await page.goto('/admin/pedidos');
+    await expectLayoutIntact(page);
+    await shot(page, info, '16-admin-orders');
+    await page.locator('.cart-table tbody a').first().click();
+    await expect(page.getByRole('heading', { name: 'Próximo passo' })).toBeVisible();
+    await expectLayoutIntact(page);
+    await shot(page, info, '17-admin-order');
 });

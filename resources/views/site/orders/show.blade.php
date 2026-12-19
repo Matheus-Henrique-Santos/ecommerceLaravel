@@ -13,6 +13,17 @@
         Feito em {{ $order->placedAtLabel() }} ·
         <span class="order-status is-{{ $order->status->value }}">{{ $order->status->label() }}</span>
     </p>
+    @if ($order->shipped_at)
+        <p>
+            Enviado em {{ \App\Models\Order::localTime($order->shipped_at) }}{{ $order->delivered_at ? ' · Entregue em '.\App\Models\Order::localTime($order->delivered_at) : '' }}
+            @if ($order->tracking_code)
+                <br>Código de rastreio: <strong>{{ $order->tracking_code }}</strong>
+            @endif
+        </p>
+    @endif
+    @if ($order->isRefundPending())
+        <p>O valor pago será devolvido. Entraremos em contato por e-mail.</p>
+    @endif
     @if ($order->payment)
         <p>
             Pagamento: <span class="order-status is-{{ $order->payment->status->value }}">{{ $order->payment->status->label() }}</span>
