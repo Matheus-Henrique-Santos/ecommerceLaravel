@@ -16,7 +16,13 @@ it('summarizes the errors of an API answer in Portuguese', function () {
 });
 
 it('has a Portuguese message for every validation rule used in the app', function () {
-    $code = collect(File::allFiles(app_path()))->map(fn ($file) => $file->getContents())->implode("\n");
+    // Only files that declare rules: elsewhere 'url' and 'array' are array keys and casts.
+    $code = collect(File::allFiles(app_path()))
+        ->map(fn ($file) => $file->getContents())
+        ->filter(fn (string $source) => preg_match('/function rules\(|->validate\(|Validator::make/', $source) === 1)
+        ->implode("\n");
+
+    expect($code)->not->toBeEmpty();
 
     $missing = collect(Lang::get('validation', [], 'en'))->keys()
         ->filter(fn (string $rule) => preg_match("/'".preg_quote($rule, '/')."(:[^']*)?'|Rule::".str($rule)->camel()."\(/", $code) === 1)
