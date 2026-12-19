@@ -482,6 +482,12 @@ footer .color-gray-text .footer-title {
 .order-status.is-cancelled { background: #fdecea; color: #b71c1c; }
 .order-status.is-approved { background: #e8f5e9; color: #1b5e20; }
 .order-status.is-refused { background: #fdecea; color: #b71c1c; }
+.order-status.is-refunded { background: #f4f5f7; color: #3a3a3a; }
+.order-situation { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.admin-page h2 { margin: 24px 0 12px; font-size: 20px; }
+.admin-page .boleto-box h2 { margin-top: 0; font-size: 18px; }
+.admin-stats a { color: #7a5c14; }
+.admin-order .cart { margin-top: 24px; }
 .order-status.is-paid_after_cancellation { background: #fff3e0; color: #8a3c00; white-space: normal; }
 
 /* Checkout coupon */
@@ -607,3 +613,9 @@ footer { padding-bottom: 32px; }
 /* Fields with an error, in every form (after the field rules on purpose) */
 main input[aria-invalid="true"], main select[aria-invalid="true"], main textarea[aria-invalid="true"],
 .newsletter-form input[aria-invalid="true"] { border-color: var(--cor-erro); outline-color: var(--cor-erro); }
+/* Order page of the back office */
+.admin-order > p { margin: 12px 0; }
+.admin-order .product-sku { overflow-wrap: anywhere; }
+.admin-order .cart-remove { padding-left: 0; }
+.admin-order .cart-summary h2:first-child { margin-top: 0; }
+.admin-stats + p { margin-top: 16px; }

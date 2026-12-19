@@ -14,4 +14,20 @@ class OrderPolicy
     {
         return $user->isAdmin() || $order->user_id === $user->id;
     }
+
+    /**
+     * The back-office list, with the orders of every customer.
+     */
+    public function viewAny(User $user): bool
+    {
+        return $user->isAdmin();
+    }
+
+    /**
+     * Ship, deliver, cancel and record refunds.
+     */
+    public function manage(User $user, Order $order): bool
+    {
+        return $user->isAdmin();
+    }
 }

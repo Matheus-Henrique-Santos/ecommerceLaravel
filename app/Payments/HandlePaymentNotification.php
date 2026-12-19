@@ -60,8 +60,7 @@ final class HandlePaymentNotification
 
     private function apply(Payment $payment, PaymentWebhookEvent $event): string
     {
-        if ($event->status === PaymentStatus::Approved && $payment->status !== PaymentStatus::Approved
-            && $payment->status !== PaymentStatus::PaidAfterCancellation) {
+        if ($event->status === PaymentStatus::Approved && ! $payment->status->wasReceived()) {
             /** @var Order $order */
             $order = Order::query()->lockForUpdate()->findOrFail($payment->order_id);
 

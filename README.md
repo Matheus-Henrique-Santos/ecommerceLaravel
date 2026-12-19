@@ -129,7 +129,7 @@ defina `APP_KEY` no ambiente.
 
 ### Validar no seu PC
 
-Um comando sobe a stack (se ainda não estiver no ar) e percorre, num Chromium de verdade, os mesmos fluxos do e2e do CI com o login **Matheus / 123**: painel administrativo com produto criado e removido, vitrine, produto, carrinho, cadastro de cliente, cupom, checkout, pagamento aprovado pelo webhook assinado do gateway fake, meus pedidos, newsletter (inscrição e cancelamento pelo e-mail), contato, página 404, API com e sem token e as telas no celular.
+Um comando sobe a stack (se ainda não estiver no ar) e percorre, num Chromium de verdade, os mesmos fluxos do e2e do CI com o login **Matheus / 123**: painel administrativo com produto criado e removido, vitrine, produto, carrinho, cadastro de cliente, cupom, checkout, pagamento aprovado pelo webhook assinado do gateway fake, pedido enviado, entregue, cancelado e reembolsado pelo painel, meus pedidos, newsletter (inscrição e cancelamento pelo e-mail), contato, página 404, API com e sem token e as telas no celular.
 
 Cada tela capturada (inclusive com os erros de formulário à mostra) também passa pelo **axe-core**: qualquer violação das regras WCAG 2.1 A/AA que ele detecta (contraste, rótulos, ARIA) derruba o fluxo e aparece no relatório com o elemento e o motivo.
 
@@ -146,7 +146,7 @@ Precisa, além do Docker, do **Node.js 20+** (Windows: `winget install OpenJS.No
 Ao final aparece o resumo e onde está o resultado, numa pasta nova por execução (fora do Git):
 
 ```text
-Validação: 11/11 fluxos ok
+Validação: 12/12 fluxos ok
 Relatório: validacao/2026-12-17_2110/relatorio/index.html
 Prints:    validacao/2026-12-17_2110/screenshots
 ```
@@ -180,8 +180,8 @@ php artisan schedule:work    # em outro terminal: expira pedidos não pagos
 A aplicação fica disponível em `http://localhost:8050`. Se usar outra porta, mude também o `APP_URL`: os
 endereços das imagens enviadas e os links dos e-mails saem dele.
 
-Contas de demonstração (senha `password`): `admin@example.com` (acessa `/admin`, onde fica o
-cadastro de produtos em `/admin/produtos`) e `cliente@example.com`. Para dar acesso administrativo a uma conta existente:
+Contas de demonstração (senha `password`): `admin@example.com` (acessa `/admin`, com os
+pedidos em `/admin/pedidos` e o cadastro de produtos em `/admin/produtos`) e `cliente@example.com`. Para dar acesso administrativo a uma conta existente:
 
 ```bash
 php artisan user:promote email@exemplo.com
@@ -262,7 +262,8 @@ curl -X POST "$BOLETO_API_URL/v1/webhooks" -H "Authorization: Bearer $BOLETO_API
   serviço (409 = já cancelado/pago; 5xx e queda → 5 tentativas com backoff; outro 4xx → falha e o log
   traz o pedido para cancelar à mão).
 - Boleto pago **depois** do pedido cancelado (o banco liquidou antes de processar a baixa) → pagamento
-  `paid_after_cancellation` e e-mail para os admins devolverem o valor; o pedido não é reaberto.
+  `paid_after_cancellation` e e-mail para os admins devolverem o valor; o pedido não é reaberto. O reembolso
+  feito é registrado em `/admin/pedidos`.
 
 Os e-mails do ciclo do pedido (confirmação, pagamento aprovado, cancelamento e alerta para os
 admins) também saem pela fila. Com `MAIL_MAILER=log` (padrão do `.env.example`) eles ficam em
@@ -416,6 +417,10 @@ tests/Unit             testes unitários e regras de arquitetura (Pest arch)
   guarda o texto digitado (preço como `1.299,90`, estoque como string) e só converte para valores do
   domínio depois de validar. O SKU é normalizado antes da regra `unique` (que também considera itens na
   lixeira, como o índice do banco), e `image_path` fica fora do mass assignment.
+- **Pedido pago tem próximo passo no painel:** em `/admin/pedidos` o admin envia (com código de rastreio, que
+  vai no e-mail do cliente), registra a entrega, cancela e dá baixa no reembolso. Cada ação relê o pedido com
+  `lockForUpdate` e passa pela mesma tabela de transições, então duas telas abertas não enviam um pedido que
+  acabou de ser cancelado. A loja não movimenta dinheiro: o reembolso é feito fora e só registrado aqui.
 - **Autorização em cada ação Livewire:** as rotas `/admin/produtos` usam `can` com a `ProductPolicy`, mas
   ações Livewire chegam em outra requisição; por isso `mount`, `save`, `toggleActive` e `delete`
   chamam `Gate::authorize` de novo (um admin rebaixado no meio da sessão recebe 403 na próxima ação).

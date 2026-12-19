@@ -11,10 +11,11 @@ O pedido não foi reaberto: devolva o valor ao cliente.
 @endif
 
 Confira no extrato o valor creditado (um boleto pago com atraso inclui multa e juros) antes de devolver.
+Depois de devolver, registre o reembolso na página do pedido.
 
 @include('mail.orders.partials.summary')
 
 <x-mail::button :url="$url">
-Abrir painel
+Abrir pedido
 </x-mail::button>
 </x-mail::message>

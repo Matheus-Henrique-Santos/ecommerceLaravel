@@ -12,13 +12,15 @@ use Illuminate\Support\Carbon;
 
 /**
  * A charge created on a payment gateway for an order. Its status only
- * changes through verified webhooks (App\Payments\HandlePaymentNotification),
- * so nothing is mass assignable.
+ * changes through verified webhooks (App\Payments\HandlePaymentNotification)
+ * and when an admin records a refund (App\Payments\RegisterRefund), so nothing
+ * is mass assignable.
  *
  * @property PaymentStatus $status
  * @property Carbon|null $paid_at
  * @property array<string, mixed>|null $details what the customer needs to pay (boleto line and due date)
  * @property Carbon|null $expires_at
+ * @property Carbon|null $refunded_at
  */
 class Payment extends Model
 {
@@ -61,6 +63,7 @@ class Payment extends Model
             'paid_at' => 'datetime',
             'details' => 'array',
             'expires_at' => 'datetime',
+            'refunded_at' => 'datetime',
         ];
     }
 }

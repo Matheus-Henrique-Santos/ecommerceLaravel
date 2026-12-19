@@ -5,6 +5,8 @@ Olá, {{ $order->customer_name }}.
 
 @if ($paymentRefused)
 O pagamento não foi aprovado pela operadora, por isso o pedido foi cancelado e os itens reservados foram liberados.
+@elseif ($refundDue)
+Seu pedido foi cancelado. O valor pago será devolvido, e entraremos em contato por este e-mail para combinar a devolução.
 @else
 Seu pedido foi cancelado e os itens reservados foram liberados.
 @endif

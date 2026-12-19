@@ -6,6 +6,7 @@ use App\Enums\PaymentStatus;
 use App\Events\OrderCancelled;
 use App\Events\OrderPaid;
 use App\Events\OrderPlaced;
+use App\Events\OrderShipped;
 use App\Listeners\SendOrderNotifications;
 use App\Models\Order;
 use App\Models\OrderItem;
@@ -64,6 +65,7 @@ it('wires the order lifecycle events to the notification listener', function () 
 
     Event::assertListening(OrderPlaced::class, [SendOrderNotifications::class, 'handleOrderPlaced']);
     Event::assertListening(OrderPaid::class, [SendOrderNotifications::class, 'handleOrderPaid']);
+    Event::assertListening(OrderShipped::class, [SendOrderNotifications::class, 'handleOrderShipped']);
     Event::assertListening(OrderCancelled::class, [SendOrderNotifications::class, 'handleOrderCancelled']);
 });
 

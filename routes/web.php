@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin\DashboardController;
+use App\Http\Controllers\Admin\OrderController as AdminOrderController;
 use App\Http\Controllers\Admin\ProductController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\RegisterController;
@@ -11,6 +12,7 @@ use App\Http\Controllers\OrderController;
 use App\Http\Controllers\OrderPaymentController;
 use App\Http\Controllers\PaymentWebhookController;
 use App\Http\Controllers\ShowProductController;
+use App\Models\Order;
 use App\Models\Product;
 use Illuminate\Support\Facades\Route;
 
@@ -70,6 +72,13 @@ Route::middleware(['auth', 'can:access-admin'])
     ->name('admin.')
     ->group(function () {
         Route::get('/', DashboardController::class)->name('dashboard');
+
+        Route::get('/pedidos', [AdminOrderController::class, 'index'])
+            ->can('viewAny', Order::class)
+            ->name('orders.index');
+        Route::get('/pedidos/{order}', [AdminOrderController::class, 'show'])
+            ->can('manage', 'order')
+            ->name('orders.show');
 
         Route::get('/produtos', [ProductController::class, 'index'])
             ->can('viewAny', Product::class)
