@@ -69,11 +69,21 @@ class CouponForm extends Form
             'type' => $type,
             'value' => $type === CouponType::Percentage ? (int) $this->value : PriceInput::toCents($this->value),
             'min_subtotal_cents' => $this->minimum === '' ? 0 : PriceInput::toCents($this->minimum),
-            'starts_at' => self::date($this->startsOn)?->startOfDay()->setTimezone((string) config('app.timezone')),
-            'expires_at' => self::date($this->endsOn)?->endOfDay()->setTimezone((string) config('app.timezone')),
             'max_uses' => $this->maxUses === '' ? null : (int) $this->maxUses,
             'once_per_customer' => $this->oncePerCustomer,
-        ])->save();
+        ]);
+
+        // A coupon created elsewhere may start or end in the middle of a day: the
+        // time only changes when the day does.
+        if ($this->startsOn !== self::day($coupon->starts_at)) {
+            $coupon->starts_at = self::date($this->startsOn)?->startOfDay()->setTimezone((string) config('app.timezone'));
+        }
+
+        if ($this->endsOn !== self::day($coupon->expires_at)) {
+            $coupon->expires_at = self::date($this->endsOn)?->endOfDay()->setTimezone((string) config('app.timezone'));
+        }
+
+        $coupon->save();
 
         return $coupon;
     }

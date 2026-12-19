@@ -13,7 +13,7 @@ final class PriceInput
 {
     public const MAX_CENTS = 99_999_999;
 
-    public static function toCents(string $input): ?int
+    public static function toCents(string $input, int $maxCents = self::MAX_CENTS): ?int
     {
         $value = trim(str_replace(['R$', ' '], '', $input));
 
@@ -28,13 +28,14 @@ final class PriceInput
 
         $integer = ltrim($integer, '0');
 
-        if (strlen($integer) > 6) {
+        // Before the conversion, so a huge number cannot overflow.
+        if (strlen($integer) > strlen((string) $maxCents) - 2) {
             return null;
         }
 
         $cents = (int) $integer * 100 + (int) str_pad($decimals, 2, '0');
 
-        return $cents <= self::MAX_CENTS ? $cents : null;
+        return $cents <= $maxCents ? $cents : null;
     }
 
     public static function fromCents(int $cents): string

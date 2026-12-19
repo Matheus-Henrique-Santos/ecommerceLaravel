@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Admin\Orders;
 
+use App\Enums\OrderStatus;
 use App\Enums\PaymentStatus;
 use App\Livewire\Concerns\ForgetsErrorsOfEditedFields;
 use App\Models\Order;
@@ -12,7 +13,9 @@ use App\Orders\InvalidOrderTransition;
 use App\Orders\ShipOrder;
 use App\Payments\RefundNotDue;
 use App\Payments\RegisterRefund;
+use App\Support\PriceInput;
 use App\ValueObjects\Money;
+use Closure;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Locked;
@@ -28,10 +31,19 @@ class OrderPanel extends Component
 {
     use ForgetsErrorsOfEditedFields;
 
+    /** An order adds up to much more than the price of one product. */
+    private const MAX_REFUND_CENTS = 99_999_999_999;
+
     #[Locked]
     public Order $order;
 
+    /** The status on the screen; $order is read again from the database on every request. */
+    #[Locked]
+    public string $shownStatus = '';
+
     public string $trackingCode = '';
+
+    public string $refundAmount = '';
 
     public string $notice = '';
 
@@ -41,7 +53,7 @@ class OrderPanel extends Component
     {
         Gate::authorize('manage', $order);
 
-        $this->order = $order;
+        $this->show($order);
     }
 
     public function ship(ShipOrder $shipOrder): void
@@ -65,19 +77,32 @@ class OrderPanel extends Component
     public function cancel(CancelOrder $cancelOrder): void
     {
         $this->perform(
-            fn () => $cancelOrder->handle($this->order),
+            fn () => $cancelOrder->handle($this->order, OrderStatus::from($this->shownStatus)),
             'Pedido cancelado. Os itens voltaram ao estoque e o cliente foi avisado por e-mail.',
         );
     }
 
     public function refund(RegisterRefund $registerRefund): void
     {
-        $this->perform(fn () => $registerRefund->handle($this->order), 'Reembolso registrado.');
+        $this->validate(
+            ['refundAmount' => ['required', 'string', function (string $attribute, mixed $value, Closure $fail): void {
+                if ((PriceInput::toCents((string) $value, self::MAX_REFUND_CENTS) ?? 0) < 1) {
+                    $fail('Informe o valor devolvido, por exemplo 1.299,90.');
+                }
+            }]],
+            attributes: ['refundAmount' => 'valor devolvido'],
+        );
+
+        $this->perform(fn () => $registerRefund->handle(
+            $this->order,
+            auth()->user(),
+            Money::fromCents((int) PriceInput::toCents($this->refundAmount, self::MAX_REFUND_CENTS)),
+        ), 'Reembolso registrado.');
     }
 
     public function render(): View
     {
-        $this->order->loadMissing(['items', 'payment']);
+        $this->order->loadMissing(['items', 'payment.refundedBy']);
 
         return view('livewire.admin.orders.order-panel', [
             'received' => $this->received(),
@@ -101,7 +126,17 @@ class OrderPanel extends Component
             $this->problem = $e->getMessage().' O pedido foi alterado em outra tela; confira a situação atual.';
         }
 
-        $this->order = $this->order->fresh(['items', 'payment']) ?? $this->order;
+        $this->show($this->order->fresh() ?? $this->order);
+    }
+
+    private function show(Order $order): void
+    {
+        $this->order = $order;
+        $this->shownStatus = $order->status->value;
+
+        if ($order->isRefundPending() && $order->payment !== null) {
+            $this->refundAmount = PriceInput::fromCents(($this->received() ?? $order->payment->amount())->cents);
+        }
     }
 
     /**

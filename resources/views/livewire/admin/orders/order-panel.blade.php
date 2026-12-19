@@ -45,9 +45,16 @@
             </div>
         @elseif ($order->isRefundPending())
             <p>O pedido foi cancelado, mas o pagamento entrou. Devolva <strong>{{ ($received ?? $payment->amount())->format() }}</strong> ao cliente fora da loja (a loja não movimenta dinheiro) e registre aqui. Confira no extrato o valor creditado: um boleto pago com atraso inclui multa e juros.</p>
-            <div class="boleto-actions">
-                <button type="button" class="admin-button" wire:click="refund" wire:loading.attr="disabled" wire:confirm="O valor já foi devolvido ao cliente?">Registrar reembolso feito</button>
-            </div>
+            <form wire:submit="refund" wire:confirm="O valor já foi devolvido ao cliente?" class="admin-form" novalidate>
+                <label>
+                    Valor devolvido (R$)
+                    <input type="text" inputmode="decimal" wire:model="refundAmount" required @error('refundAmount') aria-invalid="true" aria-describedby="refund-amount-error" @enderror>
+                </label>
+                @error('refundAmount') <p class="form-error" id="refund-amount-error">{{ $message }}</p> @enderror
+                <div class="admin-form-actions">
+                    <button type="submit" wire:loading.attr="disabled">Registrar reembolso feito</button>
+                </div>
+            </form>
         @elseif ($order->status === OrderStatus::Pending)
             <p>Aguardando a confirmação do pagamento. Sem ela, o pedido é cancelado sozinho no fim do prazo.</p>
         @else
@@ -98,7 +105,7 @@
                         Pago em {{ Order::localTime($payment->paid_at) }}<br>
                     @endif
                     @if ($payment->refunded_at)
-                        Reembolsado em {{ Order::localTime($payment->refunded_at) }}<br>
+                        Reembolsado em {{ Order::localTime($payment->refunded_at) }}{{ $payment->refunded_cents === null ? '' : ' ('.\App\ValueObjects\Money::fromCents($payment->refunded_cents)->format().')' }}{{ $payment->refundedBy ? ', registrado por '.$payment->refundedBy->name : '' }}<br>
                     @endif
                     <span class="product-sku">{{ $payment->reference }}</span>
                 </p>

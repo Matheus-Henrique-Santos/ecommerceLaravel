@@ -159,6 +159,7 @@ it('cancels a paid order, gives the stock back and keeps the refund pending unti
     $panel->call('refund')->assertSee('Reembolso registrado.')->assertSee('Nada a fazer neste pedido.');
 
     expect($payment->fresh())->status->toBe(PaymentStatus::Refunded)->refunded_at->not->toBeNull()
+        ->refunded_cents->toBe($payment->amount_cents)->refunded_by->toBe($this->admin->id)
         ->and(Order::query()->refundPending()->count())->toBe(0);
 
     // The provider repeating the approval later does not ask for a second refund.
@@ -174,10 +175,17 @@ it('records the refund of a charge paid after the cancellation, for the amount t
 
     Livewire::actingAs($this->admin)->test(OrderPanel::class, ['order' => $order->fresh()])
         ->assertSee('R$ 40,00')
+        ->assertSet('refundAmount', '40,00')
+        ->set('refundAmount', 'tudo')
         ->call('refund')
-        ->assertSee('Reembolso registrado.');
+        ->assertHasErrors('refundAmount')
+        ->set('refundAmount', '41,25')
+        ->call('refund')
+        ->assertHasNoErrors()
+        ->assertSee('Reembolso registrado.')
+        ->assertSee("R$ 41,25), registrado por {$this->admin->name}");
 
-    expect($payment->fresh()->status)->toBe(PaymentStatus::Refunded);
+    expect($payment->fresh())->status->toBe(PaymentStatus::Refunded)->refunded_cents->toBe(4_125);
 });
 
 it('does not offer nor accept the refund of an order that was not cancelled after paid', function (OrderStatus $status, ?PaymentStatus $payment) {
@@ -188,6 +196,7 @@ it('does not offer nor accept the refund of an order that was not cancelled afte
 
     Livewire::actingAs($this->admin)->test(OrderPanel::class, ['order' => $order])
         ->assertDontSee('Registrar reembolso feito')
+        ->set('refundAmount', '10,00')
         ->call('refund')
         ->assertSee('Este pedido não tem valor a devolver.');
 
@@ -210,10 +219,26 @@ it('explains when the order changed on another screen', function () {
     Notification::assertNotSentTo($order->user, OrderSent::class);
 });
 
+it('does not cancel an order that was paid while the screen was open', function () {
+    $order = Order::factory()->create();
+    $payment = Payment::factory()->for($order)->create();
+    $panel = Livewire::actingAs($this->admin)->test(OrderPanel::class, ['order' => $order])->assertSee('Aguardando pagamento');
+
+    approve($payment);
+
+    $panel->call('cancel')->assertSee('O pedido agora está "Pago".')->assertSee('Marcar como enviado');
+    expect($order->fresh()->status)->toBe(OrderStatus::Paid);
+
+    // Now knowing it was paid, the admin may still cancel it.
+    $panel->call('cancel')->assertSee('Pedido cancelado.');
+    expect($order->fresh()->status)->toBe(OrderStatus::Cancelled);
+});
+
 it('checks the permission again on every action', function (string $action) {
     $order = paidOrder();
     $panel = Livewire::actingAs($this->admin)->test(OrderPanel::class, ['order' => $order]);
 
+    $panel->set('refundAmount', '10,00');
     $this->admin->forceFill(['role' => Role::Customer])->save();
 
     $panel->call($action)->assertForbidden();

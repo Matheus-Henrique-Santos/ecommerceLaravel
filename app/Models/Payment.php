@@ -40,6 +40,16 @@ class Payment extends Model
         return $this->belongsTo(Order::class);
     }
 
+    /**
+     * The admin who recorded the refund.
+     *
+     * @return BelongsTo<User, $this>
+     */
+    public function refundedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'refunded_by');
+    }
+
     public function isBoleto(): bool
     {
         return $this->gateway === 'boleto-api';
@@ -64,6 +74,7 @@ class Payment extends Model
             'details' => 'array',
             'expires_at' => 'datetime',
             'refunded_at' => 'datetime',
+            'refunded_cents' => 'integer',
         ];
     }
 }

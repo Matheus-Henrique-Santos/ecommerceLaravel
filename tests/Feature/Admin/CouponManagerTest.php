@@ -79,6 +79,19 @@ it('edits a coupon showing what was typed', function () {
         ->and($coupon->fresh()->expires_at->format('Y-m-d H:i:s'))->toBe('2027-01-01 02:59:59');
 });
 
+it('keeps the hour a coupon ends when only other fields change', function () {
+    $coupon = Coupon::factory()->create(['expires_at' => '2027-01-31 23:59:59']);
+
+    $manager = Livewire::actingAs($this->admin)->test(CouponManager::class)
+        ->call('edit', $coupon->id)
+        ->set('form.minimum', '100')
+        ->call('save');
+    expect($coupon->fresh()->expires_at->format('Y-m-d H:i:s'))->toBe('2027-01-31 23:59:59');
+
+    $manager->call('edit', $coupon->id)->set('form.endsOn', '')->call('save')->assertHasNoErrors();
+    expect($coupon->fresh()->expires_at)->toBeNull();
+});
+
 it('refuses values the discount cannot have', function (array $fields, string $error) {
     Coupon::factory()->create(['code' => 'REPETIDO']);
     $manager = Livewire::actingAs($this->admin)->test(CouponManager::class)->set('form.code', 'NOVO')->set('form.value', '10');

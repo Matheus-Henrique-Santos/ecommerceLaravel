@@ -43,6 +43,7 @@ x-app: &app
     MAIL_HOST: mailpit
     MAIL_PORT: 1025
     MAIL_FROM_ADDRESS: loja@example.com
+    TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
     # Read from .env (the file itself is not in the image). An address must be
     # reachable from inside the container: localhost here is the container.
     PAYMENT_GATEWAY: ${PAYMENT_GATEWAY:-fake}

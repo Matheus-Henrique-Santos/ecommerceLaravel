@@ -12,3 +12,7 @@ it('passes every payment and calendar setting of .env to the containers', functi
         expect($compose)->toContain("{$variable}: \${{$variable}:-");
     }
 })->with(['payments', 'calendar']);
+
+it('passes the trusted proxies to the containers', function () {
+    expect((string) file_get_contents(dirname(__DIR__, 2).'/compose.yaml'))->toContain('TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}');
+});
