@@ -1,4 +1,4 @@
-import { expect, test, type Locator } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { artisan, DEV_LOGIN, ensureStock, expectFocusedError, expectLayoutIntact, expectNoError, expectNoServerError, shot, signIn, uniqueSuffix } from './helpers';
 
 test.describe.configure({ mode: 'serial' });
@@ -13,11 +13,15 @@ test('the development login opens the back office and an admin creates and remov
     await page.getByRole('link', { name: 'Gerenciar produtos' }).click();
     await expect(page.getByRole('heading', { name: 'Produtos', exact: true })).toBeVisible();
     const row = page.locator('.admin-table tbody tr').first();
-    const middle = async (cell: Locator): Promise<number> => {
-        const box = await cell.boundingBox();
-        return box === null ? NaN : box.y + box.height / 2;
-    };
-    expect(Math.abs((await middle(row.getByRole('link', { name: 'Editar' }))) - (await middle(row.locator('.admin-status'))))).toBeLessThan(3);
+    // Both measured in one step: between two, a late image above could move the row.
+    const offset = await row.evaluate((tr) => {
+        const middle = (selector: string): number => {
+            const box = tr.querySelector(selector)?.getBoundingClientRect();
+            return box === undefined ? NaN : box.y + box.height / 2;
+        };
+        return Math.abs(middle('.admin-actions a') - middle('.admin-status'));
+    });
+    expect(offset).toBeLessThan(3);
     await shot(page, info, '02-admin-products');
 
     const sku = `E2E-${uniqueSuffix()}`.toUpperCase().slice(0, 20);

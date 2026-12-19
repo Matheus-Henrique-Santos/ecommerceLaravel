@@ -6,7 +6,7 @@ use Illuminate\Testing\TestResponse;
 /** A visit through the proxy at 10.0.0.5, which ended the HTTPS connection of $visitor. */
 function throughProxy(string $visitor, string $method = 'GET', string $uri = '/entrar'): TestResponse
 {
-    return test()->call($method, $uri, server: [
+    return test()->call($method, 'http://loja.test'.$uri, server: [
         'REMOTE_ADDR' => '10.0.0.5',
         'HTTP_X_FORWARDED_FOR' => $visitor,
         'HTTP_X_FORWARDED_PROTO' => 'https',
@@ -19,8 +19,8 @@ it('builds https links behind a trusted proxy', function (string $proxies) {
 
     throughProxy('203.0.113.9')
         ->assertOk()
-        ->assertSee('https://localhost/css/style.css', escape: false)
-        ->assertDontSee('http://localhost', escape: false)
+        ->assertSee('https://loja.test/css/style.css', escape: false)
+        ->assertDontSee('http://loja.test', escape: false)
         ->assertDontSee('outra-loja.example');
 })->with(['10.0.0.5', '192.168.0.0/16, 10.0.0.0/8', '*']);
 
@@ -38,7 +38,7 @@ it('limits each visitor behind the proxy, not the proxy', function () {
 it('ignores the headers of anyone else', function (string $proxies) {
     AppServiceProvider::trustProxies($proxies);
 
-    throughProxy('203.0.113.9')->assertSee('http://localhost/css/style.css', escape: false);
+    throughProxy('203.0.113.9')->assertSee('http://loja.test/css/style.css', escape: false);
 
     foreach (range(1, 5) as $i) {
         throughProxy("203.0.113.{$i}", 'POST', '/contato')->assertRedirect();
