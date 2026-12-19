@@ -1,5 +1,5 @@
-import { expect, test } from '@playwright/test';
-import { artisan, DEV_LOGIN, ensureStock, expectFocusedError, expectLayoutIntact, expectNoServerError, shot, signIn, uniqueSuffix } from './helpers';
+import { expect, test, type Locator } from '@playwright/test';
+import { artisan, DEV_LOGIN, ensureStock, expectFocusedError, expectLayoutIntact, expectNoError, expectNoServerError, shot, signIn, uniqueSuffix } from './helpers';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -12,6 +12,12 @@ test('the development login opens the back office and an admin creates and remov
 
     await page.getByRole('link', { name: 'Gerenciar produtos' }).click();
     await expect(page.getByRole('heading', { name: 'Produtos', exact: true })).toBeVisible();
+    const row = page.locator('.admin-table tbody tr').first();
+    const middle = async (cell: Locator): Promise<number> => {
+        const box = await cell.boundingBox();
+        return box === null ? NaN : box.y + box.height / 2;
+    };
+    expect(Math.abs((await middle(row.getByRole('link', { name: 'Editar' }))) - (await middle(row.locator('.admin-status'))))).toBeLessThan(3);
     await shot(page, info, '02-admin-products');
 
     const sku = `E2E-${uniqueSuffix()}`.toUpperCase().slice(0, 20);
@@ -20,6 +26,9 @@ test('the development login opens the back office and an admin creates and remov
     await expectFocusedError(page.getByLabel('Nome'), 'O campo nome é obrigatório.');
     await shot(page, info, '02b-admin-product-errors');
     await page.getByLabel('Nome').fill(`Cadeira Ergonômica ${sku}`);
+    await page.getByLabel('Nome').press('Tab');
+    await expectNoError(page.getByLabel('Nome'));
+    await expect(page.getByLabel('SKU')).toHaveAccessibleDescription('O campo SKU é obrigatório.');
     const category = page.getByLabel('Categoria');
     const firstCategory = await category.locator('option').nth(1).getAttribute('value');
     await category.selectOption(firstCategory ?? '');
@@ -96,7 +105,22 @@ test('a visitor signs up, buys with a coupon and sees the payment approved', asy
     await expect(page.getByLabel('Cidade')).toHaveAccessibleDescription('O campo cidade é obrigatório.');
     await shot(page, info, '07b-checkout-errors');
 
-    await page.getByLabel('CEP').fill('01310-100');
+    // The message stays while the value is still wrong and goes away once it is right, also
+    // after another action of the page (the coupon) brings the form back from the server.
+    const zipCode = page.getByLabel('CEP');
+    await zipCode.fill('01310');
+    await zipCode.press('Tab');
+    await expect(zipCode).toHaveAccessibleDescription('O campo CEP é obrigatório.');
+    await zipCode.fill('01310-100');
+    await zipCode.press('Tab');
+    await expectNoError(zipCode);
+    await page.getByRole('button', { name: 'Remover' }).click();
+    await page.getByLabel('Cupom de desconto').fill('BEMVINDO10');
+    await page.getByRole('button', { name: 'Aplicar' }).click();
+    await expect(page.getByText('Desconto', { exact: true })).toBeVisible();
+    await expectNoError(zipCode);
+    await expect(page.getByLabel('Cidade')).toHaveAccessibleDescription('O campo cidade é obrigatório.');
+    await shot(page, info, '07c-checkout-partly-fixed');
     await page.getByLabel('Estado').selectOption('SP');
     await page.getByLabel('Endereço').fill('Avenida Paulista');
     await page.getByLabel('Número').fill('1000');
