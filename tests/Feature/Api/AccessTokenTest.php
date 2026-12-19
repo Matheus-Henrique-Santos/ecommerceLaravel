@@ -81,7 +81,7 @@ it('locks out after too many failed attempts, even with the right password', fun
 it('answers 401 in JSON when no token is sent, even without an Accept header', function () {
     $this->get(route('api.v1.me'))
         ->assertUnauthorized()
-        ->assertJson(['message' => 'Unauthenticated.']);
+        ->assertJson(['message' => 'Token ausente, inválido ou expirado.']);
 });
 
 it('rejects expired tokens', function () {
