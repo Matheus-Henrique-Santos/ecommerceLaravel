@@ -29,7 +29,8 @@
         <h2 id="order-actions-title">Próximo passo</h2>
 
         @if ($order->status === OrderStatus::Paid)
-            <form wire:submit="ship" wire:confirm="Marcar como enviado? O cliente é avisado por e-mail e o pedido não pode mais ser cancelado." class="admin-form" novalidate>
+            {{-- One key per form: reusing the element would keep the confirmation of the previous one. --}}
+            <form wire:key="ship-form" wire:submit="ship" wire:confirm="Marcar como enviado? O cliente é avisado por e-mail e o pedido não pode mais ser cancelado." class="admin-form" novalidate>
                 <label>
                     Código de rastreio (opcional)
                     <input type="text" wire:model="trackingCode" maxlength="60" autocomplete="off" @error('trackingCode') aria-invalid="true" aria-describedby="tracking-code-error" @enderror>
@@ -40,7 +41,7 @@
                 </div>
             </form>
         @elseif ($order->status === OrderStatus::Shipped)
-            <form wire:submit="correctTrackingCode" class="admin-form" novalidate>
+            <form wire:key="tracking-form" wire:submit="correctTrackingCode" class="admin-form" novalidate>
                 <label>
                     Código de rastreio
                     <input type="text" wire:model="trackingCode" maxlength="60" autocomplete="off" @error('trackingCode') aria-invalid="true" aria-describedby="tracking-code-error" @enderror>
@@ -56,7 +57,7 @@
             </div>
         @elseif ($order->isRefundPending())
             <p>O pedido foi cancelado, mas o pagamento entrou. Devolva <strong>{{ ($received ?? $payment->amount())->format() }}</strong> ao cliente fora da loja (a loja não movimenta dinheiro) e registre aqui. Confira no extrato o valor creditado: um boleto pago com atraso inclui multa e juros.</p>
-            <form wire:submit="refund" wire:confirm="O valor já foi devolvido ao cliente?" class="admin-form" novalidate>
+            <form wire:key="refund-form" wire:submit="refund" wire:confirm="O valor já foi devolvido ao cliente?" class="admin-form" novalidate>
                 <label>
                     Valor devolvido (R$)
                     <input type="text" inputmode="decimal" wire:model="refundAmount" required @error('refundAmount') aria-invalid="true" aria-describedby="refund-amount-error" @enderror>

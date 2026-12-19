@@ -200,10 +200,15 @@ test('the back office ships, delivers, cancels and refunds orders', async ({ pag
 
     await open(shipped);
     await shot(page, info, '11c-admin-order-paid');
-    await page.getByLabel('Código de rastreio').fill('AA123456785BR');
+    await page.getByLabel('Código de rastreio').fill('AA12345678');
     page.once('dialog', (dialog) => void dialog.accept());
     await page.getByRole('button', { name: 'Marcar como enviado' }).click();
     await expect(page.getByRole('status').filter({ hasText: 'Pedido marcado como enviado.' })).toBeFocused();
+    // Fixing the code does not ask anything: an unexpected dialog is dismissed and would block it.
+    await page.getByLabel('Código de rastreio').fill('AA123456785BR');
+    await page.getByRole('button', { name: 'Salvar código' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Código de rastreio atualizado.' })).toBeFocused();
+    await shot(page, info, '11c2-admin-order-shipped');
     page.once('dialog', (dialog) => void dialog.accept());
     await page.getByRole('button', { name: 'Marcar como entregue' }).click();
     await expect(page.getByRole('status').filter({ hasText: 'Entrega registrada.' })).toBeFocused();

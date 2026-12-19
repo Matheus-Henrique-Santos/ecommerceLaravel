@@ -72,7 +72,7 @@ class OrderPanel extends Component
     {
         $this->validateTrackingCode();
 
-        $this->perform(fn () => $shipOrder->correctTrackingCode($this->order, $this->trackingCode), 'Código de rastreio atualizado.');
+        $this->perform(fn () => $shipOrder->correctTrackingCode($this->order, $this->trackingCode), 'Código de rastreio atualizado. O cliente vê na página do pedido; o e-mail não é enviado de novo.');
     }
 
     public function deliver(DeliverOrder $deliverOrder): void
