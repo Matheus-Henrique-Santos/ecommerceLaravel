@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
-import { expect, type Page, type TestInfo } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+import { expect, type Locator, type Page, type TestInfo } from '@playwright/test';
 
 export const DEV_LOGIN = { username: 'Matheus', password: '123' };
 
@@ -7,6 +8,9 @@ export const DEV_LOGIN = { username: 'Matheus', password: '123' };
  * Full-page screenshot: e2e/screenshots or, with `dev.sh validate`, the local report
  * (SHOTS_DIR = validacao/<data>/screenshots). With REVIEW_DIR (CI), also a small JPEG
  * copy, printed into the job log for review.
+ *
+ * Every screen captured is also checked for accessibility, in the state it is in (errors
+ * on display included).
  */
 export async function shot(page: Page, info: TestInfo, name: string): Promise<void> {
     const file = `${info.project.name}-${name}`;
@@ -14,6 +18,26 @@ export async function shot(page: Page, info: TestInfo, name: string): Promise<vo
     if (process.env.REVIEW_DIR) {
         await page.screenshot({ path: `${process.env.REVIEW_DIR}/${file}.jpg`, fullPage: true, type: 'jpeg', quality: 45 });
     }
+    await expectAccessible(page, name);
+}
+
+/**
+ * No WCAG 2.1 A/AA violation that axe-core can detect: contrast, labels, landmarks, ARIA.
+ * Soft, so that one run reports the problems of every screen instead of only the first.
+ */
+export async function expectAccessible(page: Page, screen: string): Promise<void> {
+    const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+    const problems = violations.flatMap(({ id, impact, nodes }) =>
+        nodes.map((node) => `${id} (${impact}) ${node.target.join(' ')}: ${node.any[0]?.message ?? node.failureSummary}`),
+    );
+    expect.soft(problems, `accessibility of ${screen}`).toEqual([]);
+}
+
+/** The field is marked as invalid, has the focus and announces this message. */
+export async function expectFocusedError(field: Locator, message: string | RegExp): Promise<void> {
+    await expect(field).toBeFocused();
+    await expect(field).toHaveAttribute('aria-invalid', 'true');
+    await expect(field).toHaveAccessibleDescription(message);
 }
 
 export async function signIn(page: Page, login: string, password: string): Promise<void> {

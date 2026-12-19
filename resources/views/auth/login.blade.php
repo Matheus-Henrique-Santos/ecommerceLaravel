@@ -11,15 +11,15 @@
 
         <label>
             Usuário ou e-mail
-            <input type="text" name="login" value="{{ old('login') }}" required autofocus autocomplete="username" autocapitalize="none" spellcheck="false">
+            <input type="text" name="login" @error('login') aria-invalid="true" aria-describedby="login-login-error" @enderror value="{{ old('login') }}" required autofocus autocomplete="username" autocapitalize="none" spellcheck="false">
         </label>
-        @error('login') <p class="form-error">{{ $message }}</p> @enderror
+        @error('login') <p class="form-error" id="login-login-error">{{ $message }}</p> @enderror
 
         <label>
             Senha
-            <input type="password" name="password" required autocomplete="current-password">
+            <input type="password" name="password" @error('password') aria-invalid="true" aria-describedby="login-password-error" @enderror required autocomplete="current-password">
         </label>
-        @error('password') <p class="form-error">{{ $message }}</p> @enderror
+        @error('password') <p class="form-error" id="login-password-error">{{ $message }}</p> @enderror
 
         <label class="checkbox">
             <input type="checkbox" name="remember" value="1" @checked(old('remember'))>

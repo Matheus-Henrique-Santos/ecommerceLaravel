@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext } from '@playwright/test';
-import { expectLayoutIntact, expectNoServerError, shot, uniqueSuffix } from './helpers';
+import { expectFocusedError, expectLayoutIntact, expectNoServerError, shot, uniqueSuffix } from './helpers';
 
 // Mailpit of the compose stack (MAILPIT_PORT in .env); the queue worker delivers the e-mails there.
 const MAILPIT = process.env.MAILPIT_URL ?? 'http://localhost:8075';
@@ -46,7 +46,7 @@ test('a visitor subscribes to the newsletter in the footer and unsubscribes from
     await field.fill('sem-arroba');
     await page.getByRole('button', { name: 'Assinar' }).click();
     await expect(page.getByText('Digite um e-mail válido, como nome@exemplo.com.')).toBeVisible();
-    await expect(field).toHaveAttribute('aria-invalid', 'true');
+    await expectFocusedError(field, 'Digite um e-mail válido, como nome@exemplo.com.');
     await expect(page).toHaveURL(/\/shop#newsletter$/);
 
     await field.fill(email);
@@ -77,6 +77,7 @@ test('the contact form validates in Portuguese and e-mails the store team', asyn
     await page.getByRole('button', { name: 'Enviar mensagem' }).click();
     await expect(page.getByText('Informe seu nome.')).toBeVisible();
     await expect(page.getByText('Escreva sua mensagem.')).toBeVisible();
+    await expectFocusedError(page.getByLabel('Nome'), 'Informe seu nome.');
     await shot(page, info, '23-contact-errors');
 
     await page.getByLabel('Nome').fill(name);

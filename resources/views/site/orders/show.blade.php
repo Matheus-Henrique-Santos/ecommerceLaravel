@@ -65,10 +65,10 @@
             <tbody>
                 @foreach ($order->items as $item)
                     <tr>
-                        <td>{{ $item->product_name }} <span class="product-sku">{{ $item->sku }}</span></td>
-                        <td>{{ $item->unitPrice()->format() }}</td>
-                        <td>{{ $item->quantity }}</td>
-                        <td>{{ $item->subtotal()->format() }}</td>
+                        <td class="order-line">{{ $item->product_name }} <span class="product-sku">{{ $item->sku }}</span></td>
+                        <td data-label="Preço">{{ $item->unitPrice()->format() }}</td>
+                        <td data-label="Quantidade">{{ $item->quantity }}</td>
+                        <td data-label="Subtotal">{{ $item->subtotal()->format() }}</td>
                     </tr>
                 @endforeach
             </tbody>

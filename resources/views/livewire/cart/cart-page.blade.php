@@ -27,13 +27,18 @@
                                 <span class="sr-only">Quantidade de {{ $line->product->name }}</span>
                                 <input type="number" min="0" max="{{ \App\Cart\CartService::MAX_QUANTITY }}"
                                        value="{{ $line->quantity }}"
+                                       @if ($errors->has('quantity.'.$line->product->id) || $line->exceedsStock()) aria-invalid="true" aria-describedby="cart-quantity-error-{{ $line->product->id }}" @endif
                                        wire:change="updateQuantity({{ $line->product->id }}, $event.target.value)">
                             </label>
-                            @error('quantity.'.$line->product->id)
-                                <p class="form-error" role="alert">{{ $message }}</p>
-                            @enderror
-                            @if ($line->exceedsStock())
-                                <p class="form-error">Estoque disponível: {{ $line->product->stock }}</p>
+                            @if ($errors->has('quantity.'.$line->product->id) || $line->exceedsStock())
+                                <div class="cart-quantity-errors" id="cart-quantity-error-{{ $line->product->id }}">
+                                    @error('quantity.'.$line->product->id)
+                                        <p class="form-error" role="alert">{{ $message }}</p>
+                                    @enderror
+                                    @if ($line->exceedsStock())
+                                        <p class="form-error">Estoque disponível: {{ $line->product->stock }}</p>
+                                    @endif
+                                </div>
                             @endif
                         </td>
                         <td data-label="Subtotal" class="cart-subtotal">{{ $line->subtotal()->format() }}</td>
