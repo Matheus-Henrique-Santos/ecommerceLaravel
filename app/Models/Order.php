@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Calendar\BusinessDays;
 use App\Enums\OrderStatus;
 use App\Orders\InvalidOrderTransition;
 use App\Orders\ShippingAddress;
@@ -110,13 +111,21 @@ class Order extends Model
     }
 
     /**
+     * When the order was placed, as the customer's clock showed it (dates are stored in UTC).
+     */
+    public function placedAtLabel(): string
+    {
+        return $this->placed_at->copy()->timezone(BusinessDays::TIMEZONE)->format('d/m/Y H:i');
+    }
+
+    /**
      * Human friendly, non-sequential identifier used in URLs and e-mails, so
      * order ids (and sales volume) are never exposed.
      */
     public static function generateNumber(): string
     {
         do {
-            $number = now()->format('Ymd').'-'.strtoupper(bin2hex(random_bytes(3)));
+            $number = now(BusinessDays::TIMEZONE)->format('Ymd').'-'.strtoupper(bin2hex(random_bytes(3)));
         } while (static::query()->where('number', $number)->exists());
 
         return $number;

@@ -10,7 +10,7 @@
 
     <h1>Pedido {{ $order->number }}</h1>
     <p>
-        Feito em {{ $order->placed_at->format('d/m/Y H:i') }} ·
+        Feito em {{ $order->placedAtLabel() }} ·
         <span class="order-status is-{{ $order->status->value }}">{{ $order->status->label() }}</span>
     </p>
     @if ($order->payment)

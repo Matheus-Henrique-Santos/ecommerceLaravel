@@ -25,7 +25,7 @@
                 @foreach ($orders as $order)
                     <tr>
                         <td class="order-line"><a href="{{ route('orders.show', $order) }}">{{ $order->number }}</a></td>
-                        <td data-label="Data">{{ $order->placed_at->format('d/m/Y H:i') }}</td>
+                        <td data-label="Data">{{ $order->placedAtLabel() }}</td>
                         <td data-label="Itens">{{ $order->items_count }}</td>
                         <td data-label="Total">{{ $order->total()->format() }}</td>
                         <td data-label="Situação"><span class="order-status is-{{ $order->status->value }}">{{ $order->status->label() }}</span></td>

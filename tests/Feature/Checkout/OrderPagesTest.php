@@ -84,3 +84,17 @@ it('lets admins see any order', function () {
         ->get(route('orders.show', $order))
         ->assertOk();
 });
+
+it('shows the time of the order on the clock of the store, not in UTC', function () {
+    // 22:30 of the 19th in São Paulo is already the 20th in UTC.
+    $this->travelTo('2026-12-20 01:30:00');
+    $order = Order::factory()->for($this->customer)->create(['number' => Order::generateNumber(), 'placed_at' => now()]);
+
+    expect($order->number)->toStartWith('20261219-');
+
+    foreach ([route('orders.index'), route('orders.show', $order)] as $url) {
+        $this->actingAs($this->customer)->get($url)->assertOk()
+            ->assertSee('19/12/2026 22:30')
+            ->assertDontSee('20/12/2026');
+    }
+});

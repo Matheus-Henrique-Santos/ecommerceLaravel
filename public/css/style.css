@@ -25,6 +25,14 @@
    (unlike hidden) creates no scroll container, so sticky and badges still work. */
 body {
   overflow-x: clip;
+  font-family: var(--font-content);
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
 }
 
 body h1,
