@@ -26,7 +26,7 @@ final class RefundRequired extends OrderMailNotification
             [
                 'received' => Money::fromCents($this->receivedCents),
                 'reference' => $this->order->payment?->reference,
-                'url' => route('admin.dashboard'),
+                'url' => route('admin.orders.show', $this->order),
             ],
         );
     }

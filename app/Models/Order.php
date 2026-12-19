@@ -4,10 +4,12 @@ namespace App\Models;
 
 use App\Calendar\BusinessDays;
 use App\Enums\OrderStatus;
+use App\Enums\PaymentStatus;
 use App\Orders\InvalidOrderTransition;
 use App\Orders\ShippingAddress;
 use App\ValueObjects\Money;
 use Database\Factories\OrderFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -22,6 +24,8 @@ use Illuminate\Support\Carbon;
  *
  * @property OrderStatus $status
  * @property Carbon $placed_at
+ * @property Carbon|null $shipped_at
+ * @property Carbon|null $delivered_at
  */
 class Order extends Model
 {
@@ -79,7 +83,58 @@ class Order extends Model
             throw InvalidOrderTransition::between($this->status, $next);
         }
 
-        $this->forceFill(['status' => $next])->save();
+        $this->forceFill([
+            'status' => $next,
+            ...match ($next) {
+                OrderStatus::Shipped => ['shipped_at' => now()],
+                OrderStatus::Delivered => ['delivered_at' => now()],
+                default => [],
+            },
+        ])->save();
+    }
+
+    /**
+     * Cancelled orders whose money came in and was not given back yet: paid
+     * ones cancelled in the back office and boletos paid after the cancellation.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeRefundPending(Builder $query): void
+    {
+        $query->where('status', OrderStatus::Cancelled)
+            ->whereHas('payment', fn ($payment) => $payment->whereIn('status', [
+                PaymentStatus::Approved,
+                PaymentStatus::PaidAfterCancellation,
+            ]));
+    }
+
+    public function isRefundPending(): bool
+    {
+        return $this->status === OrderStatus::Cancelled
+            && in_array($this->payment?->status, [PaymentStatus::Approved, PaymentStatus::PaidAfterCancellation], true);
+    }
+
+    /**
+     * Back-office search: part of the number, or of the customer's name or e-mail.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeSearch(Builder $query, string $term): void
+    {
+        $term = trim($term);
+
+        if ($term === '') {
+            return;
+        }
+
+        // Same escaping as Product::search(), identical on PostgreSQL and SQLite.
+        $escaped = str_replace(['!', '%', '_'], ['!!', '!%', '!_'], mb_strtolower($term));
+        $pattern = "%{$escaped}%";
+
+        $query->where(fn (Builder $query) => $query
+            ->whereRaw("lower(number) like ? escape '!'", [$pattern])
+            ->orWhereRaw("lower(customer_name) like ? escape '!'", [$pattern])
+            ->orWhereRaw("lower(customer_email) like ? escape '!'", [$pattern]));
     }
 
     public function subtotal(): Money
@@ -115,7 +170,15 @@ class Order extends Model
      */
     public function placedAtLabel(): string
     {
-        return $this->placed_at->copy()->timezone(BusinessDays::TIMEZONE)->format('d/m/Y H:i');
+        return self::localTime($this->placed_at);
+    }
+
+    /**
+     * A stored date (UTC) as the store's clock shows it.
+     */
+    public static function localTime(Carbon $at): string
+    {
+        return $at->copy()->timezone(BusinessDays::TIMEZONE)->format('d/m/Y H:i');
     }
 
     /**
@@ -144,6 +207,8 @@ class Order extends Model
             'discount_cents' => 'integer',
             'total_cents' => 'integer',
             'placed_at' => 'datetime',
+            'shipped_at' => 'datetime',
+            'delivered_at' => 'datetime',
         ];
     }
 }

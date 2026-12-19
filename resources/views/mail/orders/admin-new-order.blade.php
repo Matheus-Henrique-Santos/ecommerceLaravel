@@ -7,6 +7,6 @@ Realizado em {{ $order->placedAtLabel() }}
 @include('mail.orders.partials.summary')
 
 <x-mail::button :url="$url">
-Abrir painel
+Abrir pedido
 </x-mail::button>
 </x-mail::message>

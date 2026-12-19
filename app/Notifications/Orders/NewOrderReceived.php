@@ -14,7 +14,7 @@ final class NewOrderReceived extends OrderMailNotification
         return $this->message(
             "Novo pedido {$this->order->number} — {$this->order->total()->format()}",
             'mail.orders.admin-new-order',
-            ['url' => route('admin.dashboard')],
+            ['url' => route('admin.orders.show', $this->order)],
         );
     }
 }

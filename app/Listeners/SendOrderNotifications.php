@@ -6,10 +6,12 @@ use App\Enums\Role;
 use App\Events\OrderCancelled;
 use App\Events\OrderPaid;
 use App\Events\OrderPlaced;
+use App\Events\OrderShipped;
 use App\Models\User;
 use App\Notifications\Orders\NewOrderReceived;
 use App\Notifications\Orders\OrderCancellation;
 use App\Notifications\Orders\OrderConfirmation;
+use App\Notifications\Orders\OrderSent;
 use App\Notifications\Orders\PaymentConfirmed;
 use Illuminate\Support\Facades\Notification;
 
@@ -36,6 +38,11 @@ final class SendOrderNotifications
     public function handleOrderPaid(OrderPaid $event): void
     {
         $event->order->user->notify(new PaymentConfirmed($event->order));
+    }
+
+    public function handleOrderShipped(OrderShipped $event): void
+    {
+        $event->order->user->notify(new OrderSent($event->order));
     }
 
     public function handleOrderCancelled(OrderCancelled $event): void

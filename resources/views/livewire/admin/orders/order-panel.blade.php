@@ -1,0 +1,119 @@
+@use('App\Enums\OrderStatus')
+@use('App\Models\Order')
+@php($payment = $order->payment)
+<div class="admin-order">
+    {{-- The button that was pressed may be gone after the action, so the focus goes to the result. --}}
+    @if ($notice !== '')
+        <p class="admin-notice" role="status" tabindex="-1" wire:key="notice-{{ md5($notice) }}" x-data x-init="$el.focus()">{{ $notice }}</p>
+    @elseif ($problem !== '')
+        <p class="checkout-alert" role="alert" tabindex="-1" wire:key="problem-{{ md5($problem) }}" x-data x-init="$el.focus()">{{ $problem }}</p>
+    @endif
+
+    <p>
+        <span class="order-status is-{{ $order->status->value }}">{{ $order->status->label() }}</span>
+        · Feito em {{ $order->placedAtLabel() }}
+        @if ($order->shipped_at)
+            · Enviado em {{ Order::localTime($order->shipped_at) }}
+        @endif
+        @if ($order->delivered_at)
+            · Entregue em {{ Order::localTime($order->delivered_at) }}
+        @endif
+    </p>
+
+    @if ($order->tracking_code)
+        <p>Código de rastreio: <strong>{{ $order->tracking_code }}</strong></p>
+    @endif
+
+    <section class="boleto-box" aria-labelledby="order-actions-title">
+        <h2 id="order-actions-title">Próximo passo</h2>
+
+        @if ($order->status === OrderStatus::Paid)
+            <form wire:submit="ship" class="admin-form" novalidate>
+                <label>
+                    Código de rastreio (opcional)
+                    <input type="text" wire:model="trackingCode" maxlength="60" autocomplete="off" @error('trackingCode') aria-invalid="true" aria-describedby="tracking-code-error" @enderror>
+                </label>
+                @error('trackingCode') <p class="form-error" id="tracking-code-error">{{ $message }}</p> @enderror
+                <div class="admin-form-actions">
+                    <button type="submit" wire:loading.attr="disabled">Marcar como enviado</button>
+                </div>
+            </form>
+        @elseif ($order->status === OrderStatus::Shipped)
+            <p>Confirme quando o cliente receber: o prazo de desistência de 7 dias conta a partir dessa data.</p>
+            <div class="boleto-actions">
+                <button type="button" class="admin-button" wire:click="deliver" wire:loading.attr="disabled" wire:confirm="Confirmar que o cliente recebeu o pedido?">Marcar como entregue</button>
+            </div>
+        @elseif ($order->isRefundPending())
+            <p>O pedido foi cancelado, mas o pagamento entrou. Devolva <strong>{{ ($received ?? $payment->amount())->format() }}</strong> ao cliente fora da loja (a loja não movimenta dinheiro) e registre aqui. Confira no extrato o valor creditado: um boleto pago com atraso inclui multa e juros.</p>
+            <div class="boleto-actions">
+                <button type="button" class="admin-button" wire:click="refund" wire:loading.attr="disabled" wire:confirm="O valor já foi devolvido ao cliente?">Registrar reembolso feito</button>
+            </div>
+        @elseif ($order->status === OrderStatus::Pending)
+            <p>Aguardando a confirmação do pagamento. Sem ela, o pedido é cancelado sozinho no fim do prazo.</p>
+        @else
+            <p>Nada a fazer neste pedido.</p>
+        @endif
+
+        @if ($order->status->canTransitionTo(OrderStatus::Cancelled))
+            <div class="boleto-actions">
+                <button type="button" class="cart-remove" wire:click="cancel" wire:loading.attr="disabled"
+                        wire:confirm="Cancelar o pedido {{ $order->number }}? Os itens voltam ao estoque e o cliente é avisado.{{ $payment?->status->wasReceived() ? ' O valor pago terá de ser devolvido.' : '' }}">Cancelar pedido</button>
+            </div>
+        @endif
+    </section>
+
+    <div class="cart">
+        <div class="table-scroll">
+        <table class="cart-table">
+            <thead>
+                <tr>
+                    <th scope="col">Produto</th>
+                    <th scope="col">Preço</th>
+                    <th scope="col">Quantidade</th>
+                    <th scope="col">Subtotal</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach ($order->items as $item)
+                    <tr wire:key="item-{{ $item->id }}">
+                        <td class="order-line">{{ $item->product_name }} <span class="product-sku">{{ $item->sku }}</span></td>
+                        <td data-label="Preço">{{ $item->unitPrice()->format() }}</td>
+                        <td data-label="Quantidade">{{ $item->quantity }}</td>
+                        <td data-label="Subtotal">{{ $item->subtotal()->format() }}</td>
+                    </tr>
+                @endforeach
+            </tbody>
+        </table>
+        </div>
+
+        <aside class="cart-summary">
+            <h2>Entrega</h2>
+            <p>{{ $order->customer_name }}<br>{{ $order->customer_email }}<br>{{ $order->shippingAddress()->format() }}</p>
+
+            <h2>Pagamento</h2>
+            @if ($payment)
+                <p>
+                    {{ $payment->status->label() }}<br>
+                    @if ($payment->paid_at)
+                        Pago em {{ Order::localTime($payment->paid_at) }}<br>
+                    @endif
+                    @if ($payment->refunded_at)
+                        Reembolsado em {{ Order::localTime($payment->refunded_at) }}<br>
+                    @endif
+                    <span class="product-sku">{{ $payment->reference }}</span>
+                </p>
+                @if ($received)
+                    <p>O provedor confirmou {{ $received->format() }}, valor diferente da cobrança. Trate com o cliente.</p>
+                @endif
+            @else
+                <p>Cobrança ainda não gerada.</p>
+            @endif
+
+            @if ($order->discount_cents > 0)
+                <p>Subtotal {{ $order->subtotal()->format() }}</p>
+                <p>Desconto{{ $order->coupon_code ? " ({$order->coupon_code})" : '' }} − {{ $order->discount()->format() }}</p>
+            @endif
+            <p>Total <strong>{{ $order->total()->format() }}</strong></p>
+        </aside>
+    </div>
+</div>

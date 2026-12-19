@@ -7,7 +7,8 @@ use Illuminate\Notifications\Messages\MailMessage;
 
 /**
  * Sent to the customer when the order is cancelled, explaining whether it
- * was caused by a refused payment.
+ * was caused by a refused payment and, when it was already paid, that the
+ * money will be given back.
  */
 final class OrderCancellation extends OrderMailNotification
 {
@@ -18,6 +19,7 @@ final class OrderCancellation extends OrderMailNotification
             'mail.orders.cancelled',
             [
                 'paymentRefused' => $this->order->payment?->status === PaymentStatus::Refused,
+                'refundDue' => $this->order->payment?->status->wasReceived() ?? false,
                 'shopUrl' => route('site.shop'),
             ],
         );

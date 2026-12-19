@@ -729,7 +729,8 @@
               "pending",
               "approved",
               "refused",
-              "paid_after_cancellation"
+              "paid_after_cancellation",
+              "refunded"
             ]
           },
           "label": {
@@ -769,6 +770,29 @@
               "null"
             ],
             "format": "date-time"
+          },
+          "shipped_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Entrega à transportadora."
+          },
+          "delivered_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Recebimento pelo cliente."
+          },
+          "tracking_code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "AA123456785BR"
           },
           "coupon_code": {
             "type": [

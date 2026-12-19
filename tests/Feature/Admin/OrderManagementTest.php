@@ -1,0 +1,231 @@
+<?php
+
+use App\Enums\OrderStatus;
+use App\Enums\PaymentStatus;
+use App\Enums\Role;
+use App\Livewire\Admin\Orders\OrderPanel;
+use App\Livewire\Admin\Orders\OrderTable;
+use App\Models\Order;
+use App\Models\OrderItem;
+use App\Models\Payment;
+use App\Models\PaymentWebhookEvent;
+use App\Models\Product;
+use App\Models\User;
+use App\Notifications\Orders\NewOrderReceived;
+use App\Notifications\Orders\OrderCancellation;
+use App\Notifications\Orders\OrderSent;
+use App\Orders\CancelOrder;
+use App\Payments\HandlePaymentNotification;
+use App\Payments\PaymentNotification;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\Notification;
+use Livewire\Livewire;
+
+beforeEach(function () {
+    Notification::fake();
+    $this->admin = User::factory()->admin()->create();
+});
+
+/** An order as the store leaves it: charged, and approved by the gateway's webhook. */
+function paidOrder(int $quantity = 2): Order
+{
+    $order = Order::factory()->create();
+    $product = Product::factory()->create(['stock' => 5]);
+    OrderItem::factory()->for($order)->for($product)->create(['quantity' => $quantity]);
+    approve(Payment::factory()->for($order)->create());
+
+    return $order->fresh();
+}
+
+function approve(Payment $payment, ?int $cents = null): string
+{
+    return app(HandlePaymentNotification::class)->handle(PaymentWebhookEvent::record('fake', new PaymentNotification(
+        'evt_'.uniqid(), PaymentStatus::Approved, $payment->reference, $cents ?? $payment->amount_cents,
+    )));
+}
+
+/** @return list<string> */
+function listedOrders(LengthAwarePaginator $orders): array
+{
+    return $orders->getCollection()->pluck('number')->all();
+}
+
+it('keeps the order pages to admins', function () {
+    $order = Order::factory()->create();
+    $pages = [route('admin.orders.index'), route('admin.orders.show', $order)];
+
+    foreach ($pages as $page) {
+        $this->get($page)->assertRedirect(route('login'));
+    }
+
+    // Not even the owner of the order.
+    foreach ($pages as $page) {
+        $this->actingAs($order->user)->get($page)->assertForbidden();
+    }
+
+    $this->actingAs($this->admin)->get($pages[0])->assertOk()->assertSeeLivewire(OrderTable::class)->assertSee($order->number);
+    $this->actingAs($this->admin)->get($pages[1])->assertOk()->assertSeeLivewire(OrderPanel::class)->assertSee($order->customer_email);
+});
+
+it('takes the admin from the e-mail to the order', function () {
+    $order = Order::factory()->create();
+    $url = (new NewOrderReceived($order))->toMail($this->admin)->viewData['url'];
+
+    expect($url)->toBe(route('admin.orders.show', $order));
+    $this->actingAs($this->admin)->get($url)->assertOk();
+});
+
+it('searches and filters the orders', function () {
+    $ana = Order::factory()->create(['customer_name' => 'Ana Souza', 'customer_email' => 'ana@example.com', 'placed_at' => now()->subDay()]);
+    $rui = Order::factory()->status(OrderStatus::Paid)->create(['customer_name' => 'Rui 100%', 'customer_email' => 'rui@example.com']);
+    $refund = paidOrder();
+    app(CancelOrder::class)->handle($refund);
+    $cancelled = Order::factory()->status(OrderStatus::Cancelled)->create(['placed_at' => now()->subDays(2)]);
+
+    Livewire::actingAs($this->admin)->test(OrderTable::class)
+        ->assertViewHas('orders', fn ($orders) => $orders->total() === 4)
+        ->set('search', 'SOUZA')
+        ->assertViewHas('orders', fn ($orders) => listedOrders($orders) === [$ana->number])
+        ->set('search', '%')
+        ->assertViewHas('orders', fn ($orders) => listedOrders($orders) === [$rui->number])
+        ->set('search', strtolower($rui->number))
+        ->assertViewHas('orders', fn ($orders) => listedOrders($orders) === [$rui->number])
+        ->set('search', '')
+        ->set('status', 'paid')
+        ->assertViewHas('orders', fn ($orders) => listedOrders($orders) === [$rui->number])
+        ->set('status', OrderTable::REFUND_PENDING)
+        ->assertViewHas('orders', fn ($orders) => listedOrders($orders) === [$refund->number])
+        ->set('status', 'cancelled')
+        ->assertViewHas('orders', fn ($orders) => listedOrders($orders) === [$refund->number, $cancelled->number]);
+});
+
+it('ships and delivers a paid order, and the customer follows it', function () {
+    $order = paidOrder();
+
+    $panel = Livewire::actingAs($this->admin)->test(OrderPanel::class, ['order' => $order])
+        ->assertSee('Marcar como enviado')
+        ->set('trackingCode', ' AA123456785BR ')
+        ->call('ship')
+        ->assertHasNoErrors()
+        ->assertSee('Pedido marcado como enviado.')
+        ->assertSee('Marcar como entregue')
+        ->assertDontSee('Cancelar pedido');
+
+    expect($order->fresh())
+        ->status->toBe(OrderStatus::Shipped)
+        ->tracking_code->toBe('AA123456785BR')
+        ->shipped_at->not->toBeNull();
+
+    Notification::assertSentTo($order->user, OrderSent::class, fn (OrderSent $n, array $channels, User $to) => str_contains(
+        (string) $n->toMail($to)->render(), 'AA123456785BR',
+    ));
+
+    $this->actingAs($order->user)->get(route('orders.show', $order))->assertSee('AA123456785BR')->assertSee('Enviado em');
+
+    Livewire::actingAs($this->admin);
+    $panel->call('deliver')->assertSee('Entrega registrada.')->assertSee('Nada a fazer neste pedido.');
+
+    expect($order->fresh())->status->toBe(OrderStatus::Delivered)->delivered_at->not->toBeNull();
+});
+
+it('refuses a tracking code the column cannot hold', function () {
+    $order = paidOrder();
+
+    Livewire::actingAs($this->admin)->test(OrderPanel::class, ['order' => $order])
+        ->set('trackingCode', str_repeat('A', 61))
+        ->call('ship')
+        ->assertHasErrors('trackingCode');
+
+    expect($order->fresh()->status)->toBe(OrderStatus::Paid);
+});
+
+it('cancels a paid order, gives the stock back and keeps the refund pending until it is recorded', function () {
+    $order = paidOrder(quantity: 2);
+    $payment = $order->payment;
+
+    $panel = Livewire::actingAs($this->admin)->test(OrderPanel::class, ['order' => $order])
+        ->call('cancel')
+        ->assertSee('Pedido cancelado.')
+        ->assertSee('Registrar reembolso feito');
+
+    expect($order->fresh()->status)->toBe(OrderStatus::Cancelled)
+        ->and($order->items->first()->product->fresh()->stock)->toBe(7)
+        ->and($payment->fresh()->status)->toBe(PaymentStatus::Approved);
+
+    Notification::assertSentTo($order->user, OrderCancellation::class, fn (OrderCancellation $n, array $channels, User $to) => str_contains(
+        (string) $n->toMail($to)->render(), 'O valor pago será devolvido',
+    ));
+
+    $panel->call('refund')->assertSee('Reembolso registrado.')->assertSee('Nada a fazer neste pedido.');
+
+    expect($payment->fresh())->status->toBe(PaymentStatus::Refunded)->refunded_at->not->toBeNull()
+        ->and(Order::query()->refundPending()->count())->toBe(0);
+
+    // The provider repeating the approval later does not ask for a second refund.
+    expect(approve($payment))->toBe('ignored: payment already refunded')
+        ->and($payment->fresh()->status)->toBe(PaymentStatus::Refunded);
+});
+
+it('records the refund of a charge paid after the cancellation, for the amount that came in', function () {
+    $order = Order::factory()->create(['total_cents' => 10_000]);
+    $payment = Payment::factory()->for($order)->create(['amount_cents' => 10_000]);
+    app(CancelOrder::class)->handle($order);
+    approve($payment, 4_000);
+
+    Livewire::actingAs($this->admin)->test(OrderPanel::class, ['order' => $order->fresh()])
+        ->assertSee('R$ 40,00')
+        ->call('refund')
+        ->assertSee('Reembolso registrado.');
+
+    expect($payment->fresh()->status)->toBe(PaymentStatus::Refunded);
+});
+
+it('does not offer nor accept the refund of an order that was not cancelled after paid', function (OrderStatus $status, ?PaymentStatus $payment) {
+    $order = Order::factory()->status($status)->create();
+    if ($payment !== null) {
+        Payment::factory()->for($order)->status($payment)->create();
+    }
+
+    Livewire::actingAs($this->admin)->test(OrderPanel::class, ['order' => $order])
+        ->assertDontSee('Registrar reembolso feito')
+        ->call('refund')
+        ->assertSee('Este pedido não tem valor a devolver.');
+
+    expect($order->payment()->value('status'))->toBe($payment);
+})->with([
+    'paid, not cancelled' => [OrderStatus::Paid, PaymentStatus::Approved],
+    'cancelled without payment' => [OrderStatus::Cancelled, null],
+    'cancelled, refused' => [OrderStatus::Cancelled, PaymentStatus::Refused],
+]);
+
+it('explains when the order changed on another screen', function () {
+    $order = paidOrder();
+    $panel = Livewire::actingAs($this->admin)->test(OrderPanel::class, ['order' => $order]);
+
+    app(CancelOrder::class)->handle($order->fresh());
+
+    $panel->call('ship')->assertSee('O pedido foi alterado em outra tela')->assertSee('Registrar reembolso feito');
+
+    expect($order->fresh())->status->toBe(OrderStatus::Cancelled)->shipped_at->toBeNull();
+    Notification::assertNotSentTo($order->user, OrderSent::class);
+});
+
+it('checks the permission again on every action', function (string $action) {
+    $order = paidOrder();
+    $panel = Livewire::actingAs($this->admin)->test(OrderPanel::class, ['order' => $order]);
+
+    $this->admin->forceFill(['role' => Role::Customer])->save();
+
+    $panel->call($action)->assertForbidden();
+
+    expect($order->fresh()->status)->toBe(OrderStatus::Paid);
+})->with(['ship', 'deliver', 'cancel', 'refund']);
+
+it('shows a payment that does not match the charge', function () {
+    $order = Order::factory()->create(['total_cents' => 10_000]);
+    $payment = Payment::factory()->for($order)->create(['amount_cents' => 10_000]);
+    approve($payment, 9_000);
+
+    Livewire::actingAs($this->admin)->test(OrderPanel::class, ['order' => $order])
+        ->assertSee('O provedor confirmou R$ 90,00');
+});
