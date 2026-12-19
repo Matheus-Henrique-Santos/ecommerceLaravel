@@ -5,6 +5,8 @@ namespace App\Payments;
 use App\Enums\PaymentStatus;
 use App\Models\Order;
 use App\Models\Payment;
+use App\Models\User;
+use App\ValueObjects\Money;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -18,9 +20,9 @@ final class RegisterRefund
     /**
      * @throws RefundNotDue when nothing was received, the order is still valid or it was already refunded
      */
-    public function handle(Order $order): Payment
+    public function handle(Order $order, User $admin, Money $amount): Payment
     {
-        return DB::transaction(function () use ($order): Payment {
+        return DB::transaction(function () use ($order, $admin, $amount): Payment {
             // Same order of locks as HandlePaymentNotification: payment, then order.
             $payment = Payment::query()->where('order_id', $order->id)->lockForUpdate()->first();
 
@@ -31,7 +33,12 @@ final class RegisterRefund
                 throw new RefundNotDue;
             }
 
-            $payment->forceFill(['status' => PaymentStatus::Refunded, 'refunded_at' => now()])->save();
+            $payment->forceFill([
+                'status' => PaymentStatus::Refunded,
+                'refunded_at' => now(),
+                'refunded_cents' => $amount->cents,
+                'refunded_by' => $admin->id,
+            ])->save();
 
             return $payment;
         });

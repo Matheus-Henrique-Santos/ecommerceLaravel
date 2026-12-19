@@ -19,9 +19,16 @@ final class OrderCancellation extends OrderMailNotification
             'mail.orders.cancelled',
             [
                 'paymentRefused' => $this->order->payment?->status === PaymentStatus::Refused,
-                'refundDue' => $this->order->payment?->status->wasReceived() ?? false,
+                'refundDue' => $this->refundDue(),
                 'shopUrl' => route('site.shop'),
             ],
         );
+    }
+
+    private function refundDue(): bool
+    {
+        $payment = $this->order->payment;
+
+        return $payment !== null && ($payment->status->wasReceived() || $payment->receivedInstead() !== null);
     }
 }

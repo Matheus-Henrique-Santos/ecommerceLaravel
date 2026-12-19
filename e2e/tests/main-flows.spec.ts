@@ -200,9 +200,15 @@ test('the back office ships, delivers, cancels and refunds orders', async ({ pag
 
     await open(shipped);
     await shot(page, info, '11c-admin-order-paid');
-    await page.getByLabel('Código de rastreio').fill('AA123456785BR');
+    await page.getByLabel('Código de rastreio').fill('AA12345678');
+    page.once('dialog', (dialog) => void dialog.accept());
     await page.getByRole('button', { name: 'Marcar como enviado' }).click();
     await expect(page.getByRole('status').filter({ hasText: 'Pedido marcado como enviado.' })).toBeFocused();
+    // Fixing the code does not ask anything: an unexpected dialog is dismissed and would block it.
+    await page.getByLabel('Código de rastreio').fill('AA123456785BR');
+    await page.getByRole('button', { name: 'Salvar código' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Código de rastreio atualizado.' })).toBeFocused();
+    await shot(page, info, '11c2-admin-order-shipped');
     page.once('dialog', (dialog) => void dialog.accept());
     await page.getByRole('button', { name: 'Marcar como entregue' }).click();
     await expect(page.getByRole('status').filter({ hasText: 'Entrega registrada.' })).toBeFocused();
@@ -218,6 +224,49 @@ test('the back office ships, delivers, cancels and refunds orders', async ({ pag
     await page.getByRole('button', { name: 'Registrar reembolso feito' }).click();
     await expect(page.getByRole('status').filter({ hasText: 'Reembolso registrado.' })).toBeFocused();
     await expect(page.getByText(/Reembolsado em \d/)).toBeVisible();
+});
+
+test('an admin creates, uses in the form and removes a category and a coupon', async ({ page }, info) => {
+    const suffix = uniqueSuffix().toUpperCase();
+    const done = (text: string) => page.getByRole('status').filter({ hasText: text });
+    const accept = () => page.once('dialog', (dialog) => void dialog.accept());
+
+    await signIn(page, DEV_LOGIN.username, DEV_LOGIN.password);
+    await page.getByRole('link', { name: 'Categorias' }).click();
+    await page.getByRole('button', { name: 'Salvar' }).click();
+    await expectFocusedError(page.getByLabel('Nome', { exact: true }), 'O campo nome é obrigatório.');
+    await page.getByLabel('Nome', { exact: true }).fill(`Categoria ${suffix}`);
+    await page.getByRole('button', { name: 'Salvar' }).click();
+    await expect(done('criada.')).toBeFocused();
+    await expectLayoutIntact(page);
+    await shot(page, info, '11f-admin-categories');
+
+    await page.goto('/admin/produtos/novo');
+    await expect(page.getByLabel('Categoria').locator('option', { hasText: suffix })).toHaveCount(1);
+
+    await page.goto('/admin/categorias');
+    accept();
+    await page.getByRole('button', { name: `Remover Categoria ${suffix}` }).click();
+    await expect(done('removida.')).toBeFocused();
+
+    await page.goto('/admin/cupons');
+    await page.getByLabel('Código').fill(`e2e-${suffix}`);
+    await page.getByLabel('Desconto (%)').fill('120');
+    await page.getByRole('button', { name: 'Salvar' }).click();
+    await expectFocusedError(page.getByLabel('Desconto (%)'), 'Informe um percentual inteiro de 1 a 100.');
+    await shot(page, info, '11g-admin-coupon-error');
+    await page.getByLabel('Tipo').selectOption('fixed');
+    await expect(page.getByLabel('Desconto (R$)')).toBeVisible();
+    await page.getByLabel('Desconto (R$)').fill('50,00');
+    await page.getByLabel('Último dia').fill('2030-12-31');
+    await page.getByRole('button', { name: 'Salvar' }).click();
+    await expect(done(`Cupom E2E-${suffix} criado.`)).toBeFocused();
+    await expect(page.getByRole('row').filter({ hasText: `E2E-${suffix}` })).toContainText('até 31/12/2030');
+    await expectLayoutIntact(page);
+    await shot(page, info, '11h-admin-coupons');
+    accept();
+    await page.getByRole('button', { name: `Remover E2E-${suffix}` }).click();
+    await expect(done('removido.')).toBeFocused();
 });
 
 test('wrong password is refused with a message next to the field', async ({ page }, info) => {
@@ -285,4 +334,12 @@ test('storefront, cart and back office on a phone @mobile', async ({ page }, inf
     await expect(page.getByRole('heading', { name: 'Próximo passo' })).toBeVisible();
     await expectLayoutIntact(page);
     await shot(page, info, '17-admin-order');
+
+    await page.goto('/admin/cupons');
+    await expectLayoutIntact(page);
+    await shot(page, info, '18-admin-coupons');
+
+    await page.goto('/admin/categorias');
+    await expectLayoutIntact(page);
+    await shot(page, info, '19-admin-categories');
 });

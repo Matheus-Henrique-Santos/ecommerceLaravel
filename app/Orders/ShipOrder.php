@@ -24,14 +24,41 @@ final class ShipOrder
             /** @var Order $locked */
             $locked = Order::query()->lockForUpdate()->findOrFail($order->id);
 
-            $trackingCode = trim((string) $trackingCode);
-
-            $locked->forceFill(['tracking_code' => $trackingCode === '' ? null : $trackingCode]);
+            $locked->forceFill(['tracking_code' => self::normalize($trackingCode)]);
             $locked->transitionTo(OrderStatus::Shipped);
 
             OrderShipped::dispatch($locked);
 
             return $locked;
         });
+    }
+
+    /**
+     * Fixes or adds the code of an order already on its way. The customer sees
+     * it on the order page; the e-mail is not sent again.
+     *
+     * @throws InvalidOrderTransition when the order is not on its way
+     */
+    public function correctTrackingCode(Order $order, ?string $trackingCode): Order
+    {
+        return DB::transaction(function () use ($order, $trackingCode): Order {
+            /** @var Order $locked */
+            $locked = Order::query()->lockForUpdate()->findOrFail($order->id);
+
+            if ($locked->status !== OrderStatus::Shipped) {
+                throw InvalidOrderTransition::changed($locked->status);
+            }
+
+            $locked->forceFill(['tracking_code' => self::normalize($trackingCode)])->save();
+
+            return $locked;
+        });
+    }
+
+    private static function normalize(?string $trackingCode): ?string
+    {
+        $trackingCode = trim((string) $trackingCode);
+
+        return $trackingCode === '' ? null : $trackingCode;
     }
 }

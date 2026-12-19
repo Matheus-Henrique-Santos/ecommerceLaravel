@@ -80,6 +80,9 @@ Route::middleware(['auth', 'can:access-admin'])
             ->can('manage', 'order')
             ->name('orders.show');
 
+        Route::view('/categorias', 'admin.categories.index')->name('categories.index');
+        Route::view('/cupons', 'admin.coupons.index')->name('coupons.index');
+
         Route::get('/produtos', [ProductController::class, 'index'])
             ->can('viewAny', Product::class)
             ->name('products.index');

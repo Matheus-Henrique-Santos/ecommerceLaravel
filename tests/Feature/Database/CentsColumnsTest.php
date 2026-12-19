@@ -56,7 +56,9 @@ it('takes the largest cart the store accepts through order and payment', functio
 
 it('covers every amount column, and only the type changes both ways', function () {
     $amounts = DB::table('information_schema.columns')->where('table_schema', 'public')
-        ->whereLike('column_name', '%\_cents')->count();
+        ->whereLike('column_name', '%\_cents')
+        // Created later, already as bigint.
+        ->where('column_name', '<>', 'refunded_cents')->count();
     $wide = centsColumns();
     $migration = require database_path('migrations/2026_12_19_000001_widen_cents_columns.php');
 

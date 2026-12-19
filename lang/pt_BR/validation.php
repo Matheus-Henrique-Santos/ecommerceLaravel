@@ -6,6 +6,7 @@ return [
     'boolean' => 'O campo :attribute deve ser verdadeiro ou falso.',
     'confirmed' => 'A confirmação do campo :attribute não confere.',
     'date' => 'O campo :attribute deve ser uma data válida.',
+    'date_format' => 'O campo :attribute deve ser uma data válida.',
     'email' => 'O campo :attribute deve ser um e-mail válido, como nome@exemplo.com.',
     'enum' => 'O valor escolhido para :attribute é inválido.',
     'exists' => 'O valor escolhido para :attribute é inválido.',

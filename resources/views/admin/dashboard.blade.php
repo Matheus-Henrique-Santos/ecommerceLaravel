@@ -23,6 +23,8 @@
         <div><dt>Categorias</dt><dd>{{ $categories }}</dd></div>
     </dl>
 
-    <p><a class="admin-button" href="{{ route('admin.products.index') }}">Gerenciar produtos</a></p>
+    <p><a class="admin-button" href="{{ route('admin.products.index') }}">Gerenciar produtos</a>
+        <a class="admin-button" href="{{ route('admin.categories.index') }}">Categorias</a>
+        <a class="admin-button" href="{{ route('admin.coupons.index') }}">Cupons</a></p>
 </main>
 @endsection

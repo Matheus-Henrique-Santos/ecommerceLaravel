@@ -1,7 +1,7 @@
 <x-mail::message>
-# Pagamento confirmado
+# {{ $order->total()->isZero() ? 'Pedido confirmado' : 'Pagamento confirmado' }}
 
-Olá, {{ $order->customer_name }}! O pagamento do pedido **{{ $order->number }}** foi aprovado e já começamos a separar seus produtos.
+Olá, {{ $order->customer_name }}! O {{ $order->total()->isZero() ? '' : 'pagamento do ' }}pedido **{{ $order->number }}** foi {{ $order->total()->isZero() ? 'confirmado' : 'aprovado' }} e já começamos a separar seus produtos.
 
 @include('mail.orders.partials.summary')
 
