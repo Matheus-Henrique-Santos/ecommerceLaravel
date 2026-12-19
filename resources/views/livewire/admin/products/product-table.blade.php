@@ -28,9 +28,11 @@
         <tbody>
             @forelse ($products as $product)
                 <tr wire:key="admin-product-{{ $product->id }}">
-                    <td class="admin-product-name">
-                        <img src="{{ $product->image_url }}" alt="" width="40" height="40">
-                        {{ $product->name }}
+                    <td>
+                        <div class="admin-product-name">
+                            <img src="{{ $product->image_url }}" alt="" width="40" height="40">
+                            {{ $product->name }}
+                        </div>
                     </td>
                     <td>{{ $product->sku }}</td>
                     <td>{{ $product->category->name }}</td>
@@ -41,14 +43,16 @@
                             {{ $product->is_active ? 'Ativo' : 'Inativo' }}
                         </span>
                     </td>
-                    <td class="admin-actions">
-                        <a href="{{ route('admin.products.edit', $product) }}">Editar</a>
-                        <button type="button" wire:click="toggleActive({{ $product->id }})">
-                            {{ $product->is_active ? 'Desativar' : 'Ativar' }}
-                        </button>
-                        <button type="button" wire:click="delete({{ $product->id }})" wire:confirm="Remover &quot;{{ $product->name }}&quot; do catálogo?">
-                            Remover
-                        </button>
+                    <td>
+                        <div class="admin-actions">
+                            <a href="{{ route('admin.products.edit', $product) }}">Editar</a>
+                            <button type="button" wire:click="toggleActive({{ $product->id }})">
+                                {{ $product->is_active ? 'Desativar' : 'Ativar' }}
+                            </button>
+                            <button type="button" wire:click="delete({{ $product->id }})" wire:confirm="Remover &quot;{{ $product->name }}&quot; do catálogo?">
+                                Remover
+                            </button>
+                        </div>
                     </td>
                 </tr>
             @empty

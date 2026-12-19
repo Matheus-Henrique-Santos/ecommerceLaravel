@@ -10,7 +10,7 @@
         <div class="admin-form-row">
             <label>
                 CEP
-                <input type="text" wire:model="form.zipCode" required @error('form.zipCode') aria-invalid="true" aria-describedby="checkout-zip-code-error" @enderror inputmode="numeric" autocomplete="postal-code" placeholder="00000-000" maxlength="9">
+                <input type="text" wire:model="form.zipCode" required pattern="\d{5}-?\d{3}" @error('form.zipCode') aria-invalid="true" aria-describedby="checkout-zip-code-error" @enderror inputmode="numeric" autocomplete="postal-code" placeholder="00000-000" maxlength="9">
             </label>
             <label>
                 Estado

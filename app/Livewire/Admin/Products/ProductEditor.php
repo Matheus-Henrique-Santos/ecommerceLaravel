@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Admin\Products;
 
+use App\Livewire\Concerns\ForgetsErrorsOfEditedFields;
 use App\Livewire\Forms\ProductForm;
 use App\Models\Category;
 use App\Models\Product;
@@ -17,6 +18,7 @@ use Livewire\WithFileUploads;
  */
 class ProductEditor extends Component
 {
+    use ForgetsErrorsOfEditedFields;
     use WithFileUploads;
 
     public ProductForm $form;

@@ -4,6 +4,7 @@ namespace App\Livewire\Checkout;
 
 use App\Cart\CartService;
 use App\Coupons\CouponException;
+use App\Livewire\Concerns\ForgetsErrorsOfEditedFields;
 use App\Livewire\Forms\CheckoutForm;
 use App\Models\Coupon;
 use App\Models\Order;
@@ -34,6 +35,8 @@ use Livewire\Component;
  */
 class CheckoutPage extends Component
 {
+    use ForgetsErrorsOfEditedFields;
+
     /**
      * How far back an order counts as "the one this cart just became" when a
      * stale tab submits an empty cart.
