@@ -118,6 +118,28 @@ it('refuses values the discount cannot have', function (array $fields, string $e
     'no uses' => [['maxUses' => '0'], 'maxUses'],
 ]);
 
+it('shows as on only the coupons checkout takes now', function (array $attributes, string $situation) {
+    $coupon = Coupon::factory()->create($attributes);
+
+    expect($coupon->situation())->toBe($situation);
+    Livewire::actingAs($this->admin)->test(CouponManager::class)->assertSeeText($situation);
+})->with([
+    'on' => [['max_uses' => 2, 'times_used' => 1], 'Ligado'],
+    'off' => [['is_active' => false], 'Desligado'],
+    'not started' => [fn () => ['starts_at' => now()->addDay()], 'Agendado'],
+    'ended' => [fn () => ['expires_at' => now()->subDay()], 'Vencido'],
+    'used up' => [['max_uses' => 2, 'times_used' => 2], 'Esgotado'],
+]);
+
+it('drops the last result when the next coupon has errors', function () {
+    Livewire::actingAs($this->admin)->test(CouponManager::class)
+        ->set('form.code', 'NATAL')->set('form.value', '10')->call('save')
+        ->assertSee('Cupom NATAL criado.')
+        ->set('form.code', 'NATAL 10')->set('form.value', '10')->call('save')
+        ->assertDontSee('Cupom NATAL criado.')
+        ->assertSee('Use só letras sem acento');
+});
+
 it('switches a coupon off and removes only the ones no order used', function () {
     $used = Coupon::factory()->create(['code' => 'USADO']);
     Order::factory()->status(OrderStatus::Cancelled)->create(['coupon_id' => $used->id, 'coupon_code' => 'USADO']);

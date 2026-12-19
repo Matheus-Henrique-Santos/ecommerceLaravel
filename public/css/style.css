@@ -621,5 +621,11 @@ main input[aria-invalid="true"], main select[aria-invalid="true"], main textarea
 .admin-stats + p { margin-top: 16px; }
 .admin-form button.cart-remove { padding: 0; background: none; color: var(--cor-primaria-forte); text-decoration: underline; }
 .admin-manager .admin-form { margin-bottom: 32px; }
-.admin-manager .admin-form-row { align-items: end; }
 .admin-page p > .admin-button { margin: 0 8px 8px 0; }
+.admin-manager .admin-form-row { align-items: start; }
+.admin-manager .admin-form-row .form-error { margin: 4px 0 0; }
+@media (max-width: 640px) {
+  .admin-manager .admin-actions { justify-content: flex-end; gap: 16px; }
+  .admin-manager .admin-actions button { min-height: 44px; }
+  .admin-manager td[data-label] > span:not(.admin-status) { text-align: right; }
+}

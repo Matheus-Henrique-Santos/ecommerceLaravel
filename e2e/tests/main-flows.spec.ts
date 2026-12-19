@@ -201,6 +201,7 @@ test('the back office ships, delivers, cancels and refunds orders', async ({ pag
     await open(shipped);
     await shot(page, info, '11c-admin-order-paid');
     await page.getByLabel('Código de rastreio').fill('AA123456785BR');
+    page.once('dialog', (dialog) => void dialog.accept());
     await page.getByRole('button', { name: 'Marcar como enviado' }).click();
     await expect(page.getByRole('status').filter({ hasText: 'Pedido marcado como enviado.' })).toBeFocused();
     page.once('dialog', (dialog) => void dialog.accept());
@@ -332,4 +333,8 @@ test('storefront, cart and back office on a phone @mobile', async ({ page }, inf
     await page.goto('/admin/cupons');
     await expectLayoutIntact(page);
     await shot(page, info, '18-admin-coupons');
+
+    await page.goto('/admin/categorias');
+    await expectLayoutIntact(page);
+    await shot(page, info, '19-admin-categories');
 });

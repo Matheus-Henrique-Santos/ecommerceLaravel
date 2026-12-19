@@ -3,10 +3,8 @@
 namespace App\Livewire\Admin\Orders;
 
 use App\Enums\OrderStatus;
-use App\Enums\PaymentStatus;
 use App\Livewire\Concerns\ForgetsErrorsOfEditedFields;
 use App\Models\Order;
-use App\Models\PaymentWebhookEvent;
 use App\Orders\CancelOrder;
 use App\Orders\DeliverOrder;
 use App\Orders\InvalidOrderTransition;
@@ -45,6 +43,10 @@ class OrderPanel extends Component
 
     public string $refundAmount = '';
 
+    /** An amount other than the one received, typed once and waiting to be confirmed. */
+    #[Locked]
+    public ?int $unusualRefundCents = null;
+
     public string $notice = '';
 
     public string $problem = '';
@@ -58,15 +60,19 @@ class OrderPanel extends Component
 
     public function ship(ShipOrder $shipOrder): void
     {
-        $this->validate(
-            ['trackingCode' => ['nullable', 'string', 'max:60']],
-            attributes: ['trackingCode' => 'código de rastreio'],
-        );
+        $this->validateTrackingCode();
 
         $this->perform(
             fn () => $shipOrder->handle($this->order, $this->trackingCode),
             'Pedido marcado como enviado. O cliente foi avisado por e-mail.',
         );
+    }
+
+    public function correctTrackingCode(ShipOrder $shipOrder): void
+    {
+        $this->validateTrackingCode();
+
+        $this->perform(fn () => $shipOrder->correctTrackingCode($this->order, $this->trackingCode), 'Código de rastreio atualizado.');
     }
 
     public function deliver(DeliverOrder $deliverOrder): void
@@ -93,11 +99,22 @@ class OrderPanel extends Component
             attributes: ['refundAmount' => 'valor devolvido'],
         );
 
-        $this->perform(fn () => $registerRefund->handle(
-            $this->order,
-            auth()->user(),
-            Money::fromCents((int) PriceInput::toCents($this->refundAmount, self::MAX_REFUND_CENTS)),
-        ), 'Reembolso registrado.');
+        $cents = (int) PriceInput::toCents($this->refundAmount, self::MAX_REFUND_CENTS);
+        $payment = $this->order->payment;
+        $received = $this->order->isRefundPending() ? $payment?->receivedInstead() ?? $payment?->amount() : null;
+
+        // A typo would close the refund for good, so a different amount is asked twice.
+        if ($received !== null && $cents !== $received->cents && $cents !== $this->unusualRefundCents) {
+            $this->unusualRefundCents = $cents;
+            $this->addError('refundAmount', "O valor recebido foi {$received->format()}. Se devolveu mesmo ".Money::fromCents($cents)->format().', registre de novo para confirmar.');
+
+            return;
+        }
+
+        $this->perform(
+            fn () => $registerRefund->handle($this->order, auth()->user(), Money::fromCents($cents)),
+            'Reembolso registrado.',
+        );
     }
 
     public function render(): View
@@ -105,7 +122,7 @@ class OrderPanel extends Component
         $this->order->loadMissing(['items', 'payment.refundedBy']);
 
         return view('livewire.admin.orders.order-panel', [
-            'received' => $this->received(),
+            'received' => $this->order->payment?->receivedInstead(),
         ]);
     }
 
@@ -129,36 +146,23 @@ class OrderPanel extends Component
         $this->show($this->order->fresh() ?? $this->order);
     }
 
+    private function validateTrackingCode(): void
+    {
+        $this->validate(
+            ['trackingCode' => ['nullable', 'string', 'max:60']],
+            attributes: ['trackingCode' => 'código de rastreio'],
+        );
+    }
+
     private function show(Order $order): void
     {
         $this->order = $order;
         $this->shownStatus = $order->status->value;
+        $this->trackingCode = (string) $order->tracking_code;
+        $this->unusualRefundCents = null;
 
         if ($order->isRefundPending() && $order->payment !== null) {
-            $this->refundAmount = PriceInput::fromCents(($this->received() ?? $order->payment->amount())->cents);
+            $this->refundAmount = PriceInput::fromCents(($order->payment->receivedInstead() ?? $order->payment->amount())->cents);
         }
-    }
-
-    /**
-     * What the provider confirmed, when it differs from the charge (a boleto
-     * paid for less is refused as payment, but the money is there).
-     */
-    private function received(): ?Money
-    {
-        $payment = $this->order->payment;
-
-        if ($payment === null) {
-            return null;
-        }
-
-        $cents = PaymentWebhookEvent::query()
-            ->where('gateway', $payment->gateway)
-            ->where('payment_reference', $payment->reference)
-            ->where('status', PaymentStatus::Approved)
-            ->whereNotNull('processed_at')
-            ->latest('id')
-            ->value('amount_cents');
-
-        return $cents === null || (int) $cents === $payment->amount_cents ? null : Money::fromCents((int) $cents);
     }
 }

@@ -1,6 +1,8 @@
 <section class="admin-manager">
     @if ($notice !== '')
         <p class="admin-notice" role="status" tabindex="-1" wire:key="notice-{{ md5($notice) }}" x-data x-init="$el.focus()">{{ $notice }}</p>
+    @elseif ($problem !== '')
+        <p class="checkout-alert" role="alert" tabindex="-1" wire:key="problem-{{ md5($problem) }}" x-data x-init="$el.focus()">{{ $problem }}</p>
     @endif
 
     <form wire:submit="save" class="admin-form" novalidate>
@@ -19,7 +21,7 @@
     </form>
 
     <div class="table-scroll">
-    <table class="admin-table">
+    <table class="cart-table">
         <thead>
             <tr>
                 <th scope="col">Categoria</th>
@@ -31,14 +33,14 @@
         <tbody>
             @forelse ($categories as $category)
                 <tr wire:key="category-{{ $category->id }}">
-                    <td>{{ $category->name }}</td>
-                    <td>{{ $category->products_count }}</td>
-                    <td><span @class(['admin-status', 'is-inactive' => ! $category->is_active])>{{ $category->is_active ? 'Visível' : 'Escondida' }}</span></td>
-                    <td>
+                    <td class="order-line">{{ $category->name }}</td>
+                    <td data-label="Produtos">{{ $category->products_count }}</td>
+                    <td data-label="Status"><span @class(['admin-status', 'is-inactive' => ! $category->is_active])>{{ $category->is_active ? 'Visível' : 'Escondida' }}</span></td>
+                    <td class="cart-actions">
                         <div class="admin-actions">
                             <button type="button" wire:click="edit({{ $category->id }})" aria-label="Renomear {{ $category->name }}">Renomear</button>
                             <button type="button" wire:click="toggleActive({{ $category->id }})" aria-label="{{ $category->is_active ? 'Esconder' : 'Mostrar' }} {{ $category->name }}">{{ $category->is_active ? 'Esconder' : 'Mostrar' }}</button>
-                            @if ($category->products_count === 0)
+                            @if ($category->all_products_count === 0)
                                 <button type="button" wire:click="delete({{ $category->id }})" wire:confirm="Remover a categoria &quot;{{ $category->name }}&quot;?" aria-label="Remover {{ $category->name }}">Remover</button>
                             @endif
                         </div>

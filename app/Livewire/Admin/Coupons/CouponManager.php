@@ -25,6 +25,8 @@ class CouponManager extends Component
 
     public string $notice = '';
 
+    public string $problem = '';
+
     public function mount(): void
     {
         Gate::authorize('access-admin');
@@ -52,13 +54,15 @@ class CouponManager extends Component
     public function startOver(): void
     {
         $this->form->reset();
-        $this->reset('notice');
+        $this->reset('notice', 'problem');
         $this->resetErrorBag();
     }
 
     public function save(): void
     {
         Gate::authorize('access-admin');
+
+        $this->reset('notice', 'problem');
 
         $coupon = $this->form->persist();
 
@@ -73,6 +77,7 @@ class CouponManager extends Component
         $coupon = Coupon::query()->findOrFail($couponId);
         $coupon->update(['is_active' => ! $coupon->is_active]);
 
+        $this->problem = '';
         $this->notice = $coupon->is_active ? "Cupom {$coupon->code} ligado." : "Cupom {$coupon->code} desligado.";
     }
 
@@ -83,7 +88,8 @@ class CouponManager extends Component
         $coupon = Coupon::query()->findOrFail($couponId);
 
         if ($coupon->orders()->exists()) {
-            $this->notice = "O cupom {$coupon->code} já foi usado em pedidos e não pode ser removido. Desligue-o para ninguém mais usar.";
+            $this->notice = '';
+            $this->problem = "O cupom {$coupon->code} já foi usado em pedidos e não pode ser removido. Desligue-o para ninguém mais usar.";
 
             return;
         }

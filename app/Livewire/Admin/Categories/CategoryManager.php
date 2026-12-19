@@ -26,6 +26,8 @@ class CategoryManager extends Component
 
     public string $notice = '';
 
+    public string $problem = '';
+
     public function mount(): void
     {
         Gate::authorize('access-admin');
@@ -44,7 +46,7 @@ class CategoryManager extends Component
 
     public function startOver(): void
     {
-        $this->reset('editingId', 'name', 'notice');
+        $this->reset('editingId', 'name', 'notice', 'problem');
         $this->resetErrorBag();
     }
 
@@ -52,6 +54,7 @@ class CategoryManager extends Component
     {
         Gate::authorize('access-admin');
 
+        $this->reset('notice', 'problem');
         $this->name = trim($this->name);
 
         $this->validate(
@@ -75,6 +78,7 @@ class CategoryManager extends Component
         $category = Category::query()->findOrFail($categoryId);
         $category->update(['is_active' => ! $category->is_active]);
 
+        $this->problem = '';
         $this->notice = $category->is_active
             ? "Categoria \"{$category->name}\" visível na loja."
             : "Categoria \"{$category->name}\" escondida. Os produtos dela também saem da loja.";
@@ -87,7 +91,8 @@ class CategoryManager extends Component
         $category = Category::query()->findOrFail($categoryId);
 
         if ($category->products()->withTrashed()->exists()) {
-            $this->notice = "\"{$category->name}\" tem produtos e não pode ser removida. Para tirá-la da loja, use Esconder.";
+            $this->notice = '';
+            $this->problem = "\"{$category->name}\" tem produtos (os removidos também contam) e não pode ser removida. Para tirá-la da loja, use Esconder.";
 
             return;
         }
@@ -101,7 +106,7 @@ class CategoryManager extends Component
     public function render(): View
     {
         return view('livewire.admin.categories.category-manager', [
-            'categories' => Category::query()->withCount('products')->orderBy('name')->get(),
+            'categories' => Category::query()->withCount(['products', 'products as all_products_count' => fn ($query) => $query->withTrashed()])->orderBy('name')->get(),
         ]);
     }
 }

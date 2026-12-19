@@ -144,6 +144,21 @@ class Coupon extends Model
         };
     }
 
+    /**
+     * Whether checkout takes the coupon now, as the back office shows it. Same
+     * rules as {@see ensureRedeemableBy()}, minus the ones about the purchase.
+     */
+    public function situation(): string
+    {
+        return match (true) {
+            ! $this->is_active => 'Desligado',
+            $this->expires_at !== null && now()->gt($this->expires_at) => 'Vencido',
+            $this->max_uses !== null && $this->times_used >= $this->max_uses => 'Esgotado',
+            $this->starts_at !== null && now()->lt($this->starts_at) => 'Agendado',
+            default => 'Ligado',
+        };
+    }
+
     public function registerUse(): void
     {
         $this->increment('times_used');

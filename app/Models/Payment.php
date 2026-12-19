@@ -50,6 +50,23 @@ class Payment extends Model
         return $this->belongsTo(User::class, 'refunded_by');
     }
 
+    /**
+     * What the provider confirmed, when it is not the amount charged (a boleto
+     * paid for less is refused as payment, but the money came in). Otherwise null.
+     */
+    public function receivedInstead(): ?Money
+    {
+        $cents = PaymentWebhookEvent::query()
+            ->where('gateway', $this->gateway)
+            ->where('payment_reference', $this->reference)
+            ->where('status', PaymentStatus::Approved)
+            ->whereNotNull('processed_at')
+            ->latest('id')
+            ->value('amount_cents');
+
+        return $cents === null || (int) $cents === $this->amount_cents ? null : Money::fromCents((int) $cents);
+    }
+
     public function isBoleto(): bool
     {
         return $this->gateway === 'boleto-api';

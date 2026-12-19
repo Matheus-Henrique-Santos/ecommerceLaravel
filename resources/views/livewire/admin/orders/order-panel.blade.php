@@ -1,4 +1,5 @@
 @use('App\Enums\OrderStatus')
+@use('App\Enums\PaymentStatus')
 @use('App\Models\Order')
 @php($payment = $order->payment)
 <div class="admin-order">
@@ -28,7 +29,7 @@
         <h2 id="order-actions-title">Próximo passo</h2>
 
         @if ($order->status === OrderStatus::Paid)
-            <form wire:submit="ship" class="admin-form" novalidate>
+            <form wire:submit="ship" wire:confirm="Marcar como enviado? O cliente é avisado por e-mail e o pedido não pode mais ser cancelado." class="admin-form" novalidate>
                 <label>
                     Código de rastreio (opcional)
                     <input type="text" wire:model="trackingCode" maxlength="60" autocomplete="off" @error('trackingCode') aria-invalid="true" aria-describedby="tracking-code-error" @enderror>
@@ -39,6 +40,16 @@
                 </div>
             </form>
         @elseif ($order->status === OrderStatus::Shipped)
+            <form wire:submit="correctTrackingCode" class="admin-form" novalidate>
+                <label>
+                    Código de rastreio
+                    <input type="text" wire:model="trackingCode" maxlength="60" autocomplete="off" @error('trackingCode') aria-invalid="true" aria-describedby="tracking-code-error" @enderror>
+                </label>
+                @error('trackingCode') <p class="form-error" id="tracking-code-error">{{ $message }}</p> @enderror
+                <div class="admin-form-actions">
+                    <button type="submit" class="cart-remove" wire:loading.attr="disabled">Salvar código</button>
+                </div>
+            </form>
             <p>Confirme quando o cliente receber: o prazo de desistência de 7 dias conta a partir dessa data.</p>
             <div class="boleto-actions">
                 <button type="button" class="admin-button" wire:click="deliver" wire:loading.attr="disabled" wire:confirm="Confirmar que o cliente recebeu o pedido?">Marcar como entregue</button>
@@ -55,6 +66,11 @@
                     <button type="submit" wire:loading.attr="disabled">Registrar reembolso feito</button>
                 </div>
             </form>
+        @elseif ($received && $payment?->status === PaymentStatus::Pending)
+            <p class="checkout-alert">
+                O provedor confirmou <strong>{{ $received->format() }}</strong>, mas a cobrança é de {{ $payment->amount()->format() }}, então o pedido não foi aprovado.
+                {{ $order->status === OrderStatus::Pending ? 'Combine com o cliente. Se cancelar, o valor terá de ser devolvido.' : 'O valor terá de ser devolvido: o reembolso aparece aqui em alguns minutos.' }}
+            </p>
         @elseif ($order->status === OrderStatus::Pending)
             <p>Aguardando a confirmação do pagamento. Sem ela, o pedido é cancelado sozinho no fim do prazo.</p>
         @else
@@ -64,7 +80,7 @@
         @if ($order->status->canTransitionTo(OrderStatus::Cancelled))
             <div class="boleto-actions">
                 <button type="button" class="cart-remove" wire:click="cancel" wire:loading.attr="disabled"
-                        wire:confirm="Cancelar o pedido {{ $order->number }}? Os itens voltam ao estoque e o cliente é avisado.{{ $payment?->status->wasReceived() ? ' O valor pago terá de ser devolvido.' : '' }}">Cancelar pedido</button>
+                        wire:confirm="Cancelar o pedido {{ $order->number }}? Os itens voltam ao estoque e o cliente é avisado.{{ $received || $payment?->status->wasReceived() ? ' O valor pago terá de ser devolvido.' : '' }}">Cancelar pedido</button>
             </div>
         @endif
     </section>
@@ -109,9 +125,6 @@
                     @endif
                     <span class="product-sku">{{ $payment->reference }}</span>
                 </p>
-                @if ($received)
-                    <p>O provedor confirmou {{ $received->format() }}, valor diferente da cobrança. Trate com o cliente.</p>
-                @endif
             @else
                 <p>{{ $order->total()->isZero() ? 'Sem cobrança: o cupom cobriu o valor todo.' : 'Cobrança ainda não gerada.' }}</p>
             @endif

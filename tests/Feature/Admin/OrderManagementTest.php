@@ -179,7 +179,11 @@ it('records the refund of a charge paid after the cancellation, for the amount t
         ->set('refundAmount', 'tudo')
         ->call('refund')
         ->assertHasErrors('refundAmount')
+        // Not what came in: asked again before it is recorded.
         ->set('refundAmount', '41,25')
+        ->call('refund')
+        ->assertHasErrors('refundAmount')
+        ->assertSee('O valor recebido foi R$ 40,00.')
         ->call('refund')
         ->assertHasNoErrors()
         ->assertSee('Reembolso registrado.')
@@ -244,7 +248,7 @@ it('checks the permission again on every action', function (string $action) {
     $panel->call($action)->assertForbidden();
 
     expect($order->fresh()->status)->toBe(OrderStatus::Paid);
-})->with(['ship', 'deliver', 'cancel', 'refund']);
+})->with(['ship', 'correctTrackingCode', 'deliver', 'cancel', 'refund']);
 
 it('shows a payment that does not match the charge', function () {
     $order = Order::factory()->create(['total_cents' => 10_000]);
@@ -252,5 +256,27 @@ it('shows a payment that does not match the charge', function () {
     approve($payment, 9_000);
 
     Livewire::actingAs($this->admin)->test(OrderPanel::class, ['order' => $order])
-        ->assertSee('O provedor confirmou R$ 90,00');
+        ->assertSee('mas a cobrança é de R$ 100,00')
+        ->assertDontSee('Aguardando a confirmação do pagamento')
+        ->call('cancel')
+        ->assertSee('O valor terá de ser devolvido');
+
+    Notification::assertSentTo($order->user, OrderCancellation::class, fn (OrderCancellation $n, array $channels, User $to) => str_contains(
+        (string) $n->toMail($to)->render(), 'O valor pago será devolvido',
+    ));
+});
+
+it('lets the tracking code be added or fixed until the delivery', function () {
+    $order = paidOrder();
+    $panel = Livewire::actingAs($this->admin)->test(OrderPanel::class, ['order' => $order])
+        ->call('ship')
+        ->set('trackingCode', 'BB1BR')
+        ->call('correctTrackingCode')
+        ->assertSee('Código de rastreio atualizado.');
+
+    expect($order->fresh()->tracking_code)->toBe('BB1BR');
+    Notification::assertSentToTimes($order->user, OrderSent::class, 1);
+
+    $panel->call('deliver')->set('trackingCode', 'CC1BR')->call('correctTrackingCode')->assertSee('O pedido agora está "Entregue".');
+    expect($order->fresh()->tracking_code)->toBe('BB1BR');
 });

@@ -125,6 +125,16 @@ class CouponForm extends Form
     /**
      * @return array<string, string>
      */
+    protected function messages(): array
+    {
+        return [
+            'code.regex' => 'Use só letras sem acento, números, hífen e sublinhado, sem espaços.',
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
     protected function validationAttributes(): array
     {
         return [
