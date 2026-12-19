@@ -16,6 +16,9 @@
             @endforeach
         </select>
     </label>
+    @if ($categories->isEmpty())
+        <p>Nenhuma categoria ainda. <a href="{{ route('admin.categories.index') }}">Crie a primeira</a> para cadastrar produtos.</p>
+    @endif
     @error('form.categoryId') <p class="form-error" id="product-category-error">{{ $message }}</p> @enderror
 
     <div class="admin-form-row">

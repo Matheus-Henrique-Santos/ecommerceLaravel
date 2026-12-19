@@ -129,7 +129,7 @@ defina `APP_KEY` no ambiente.
 
 ### Validar no seu PC
 
-Um comando sobe a stack (se ainda não estiver no ar) e percorre, num Chromium de verdade, os mesmos fluxos do e2e do CI com o login **Matheus / 123**: painel administrativo com produto criado e removido, vitrine, produto, carrinho, cadastro de cliente, cupom, checkout, pagamento aprovado pelo webhook assinado do gateway fake, pedido enviado, entregue, cancelado e reembolsado pelo painel, meus pedidos, newsletter (inscrição e cancelamento pelo e-mail), contato, página 404, API com e sem token e as telas no celular.
+Um comando sobe a stack (se ainda não estiver no ar) e percorre, num Chromium de verdade, os mesmos fluxos do e2e do CI com o login **Matheus / 123**: painel administrativo com produto criado e removido, vitrine, produto, carrinho, cadastro de cliente, cupom, checkout, pagamento aprovado pelo webhook assinado do gateway fake, pedido enviado, entregue, cancelado e reembolsado pelo painel, categoria e cupom criados e removidos, meus pedidos, newsletter (inscrição e cancelamento pelo e-mail), contato, página 404, API com e sem token e as telas no celular.
 
 Cada tela capturada (inclusive com os erros de formulário à mostra) também passa pelo **axe-core**: qualquer violação das regras WCAG 2.1 A/AA que ele detecta (contraste, rótulos, ARIA) derruba o fluxo e aparece no relatório com o elemento e o motivo.
 
@@ -146,7 +146,7 @@ Precisa, além do Docker, do **Node.js 20+** (Windows: `winget install OpenJS.No
 Ao final aparece o resumo e onde está o resultado, numa pasta nova por execução (fora do Git):
 
 ```text
-Validação: 12/12 fluxos ok
+Validação: 13/13 fluxos ok
 Relatório: validacao/2026-12-17_2110/relatorio/index.html
 Prints:    validacao/2026-12-17_2110/screenshots
 ```
@@ -181,7 +181,7 @@ A aplicação fica disponível em `http://localhost:8050`. Se usar outra porta, 
 endereços das imagens enviadas e os links dos e-mails saem dele.
 
 Contas de demonstração (senha `password`): `admin@example.com` (acessa `/admin`, com os
-pedidos em `/admin/pedidos` e o cadastro de produtos em `/admin/produtos`) e `cliente@example.com`. Para dar acesso administrativo a uma conta existente:
+pedidos, produtos, categorias e cupons) e `cliente@example.com`. Para dar acesso administrativo a uma conta existente:
 
 ```bash
 php artisan user:promote email@exemplo.com
@@ -421,6 +421,8 @@ tests/Unit             testes unitários e regras de arquitetura (Pest arch)
   vai no e-mail do cliente), registra a entrega, cancela e dá baixa no reembolso. Cada ação relê o pedido com
   `lockForUpdate` e passa pela mesma tabela de transições, então duas telas abertas não enviam um pedido que
   acabou de ser cancelado. A loja não movimenta dinheiro: o reembolso é feito fora e só registrado aqui.
+- **Cupom que cobre o pedido inteiro:** nenhum provedor aceita cobrança de R$ 0,00, então o pedido já nasce
+  pago e segue para o envio, sem pagamento associado.
 - **Autorização em cada ação Livewire:** as rotas `/admin/produtos` usam `can` com a `ProductPolicy`, mas
   ações Livewire chegam em outra requisição; por isso `mount`, `save`, `toggleActive` e `delete`
   chamam `Gate::authorize` de novo (um admin rebaixado no meio da sessão recebe 403 na próxima ação).
