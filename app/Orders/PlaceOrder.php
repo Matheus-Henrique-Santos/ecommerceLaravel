@@ -6,6 +6,7 @@ use App\Cart\CartLine;
 use App\Cart\CartService;
 use App\Coupons\CouponException;
 use App\Enums\OrderStatus;
+use App\Events\OrderPaid;
 use App\Events\OrderPlaced;
 use App\Models\Coupon;
 use App\Models\Order;
@@ -30,6 +31,10 @@ use Illuminate\Support\Facades\DB;
  *
  * OrderPlaced is raised from inside the transaction but only delivered
  * once it commits, so a failed checkout never sends a confirmation.
+ *
+ * When the coupon covers the whole order there is nothing to charge (and no
+ * provider takes a charge of zero), so the order is born paid, without a
+ * payment.
  *
  * Checkouts of the same customer are serialized by locking their user row
  * first; the cart is read and emptied inside that lock. A checkout token
@@ -151,6 +156,11 @@ final class PlaceOrder
             $order->items()->createMany($items->pluck('attributes')->all());
 
             OrderPlaced::dispatch($order);
+
+            if ($total->isZero()) {
+                $order->transitionTo(OrderStatus::Paid);
+                OrderPaid::dispatch($order);
+            }
 
             $this->cart->clear();
 

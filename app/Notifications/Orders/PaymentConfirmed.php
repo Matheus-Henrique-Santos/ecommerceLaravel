@@ -12,7 +12,7 @@ final class PaymentConfirmed extends OrderMailNotification
     public function toMail(object $notifiable): MailMessage
     {
         return $this->message(
-            "Pagamento confirmado — pedido {$this->order->number}",
+            ($this->order->total()->isZero() ? 'Pedido confirmado' : 'Pagamento confirmado')." — pedido {$this->order->number}",
             'mail.orders.paid',
             ['url' => route('orders.show', $this->order)],
         );

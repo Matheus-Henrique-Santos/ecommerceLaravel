@@ -2,16 +2,22 @@
 
 use App\Cart\CartService;
 use App\Coupons\CouponException;
+use App\Enums\OrderStatus;
+use App\Livewire\Admin\Orders\OrderPanel;
 use App\Livewire\Checkout\CheckoutPage;
 use App\Models\Coupon;
 use App\Models\Order;
+use App\Models\Payment;
 use App\Models\Product;
 use App\Models\User;
+use App\Notifications\Orders\OrderConfirmation;
+use App\Notifications\Orders\PaymentConfirmed;
 use App\Orders\CancelOrder;
 use App\Orders\CheckoutException;
 use App\Orders\PlaceOrder;
 use App\Orders\ShippingAddress;
 use App\ValueObjects\Money;
+use Illuminate\Support\Facades\Notification;
 use Livewire\Livewire;
 
 beforeEach(function () {
@@ -196,3 +202,35 @@ it('drops a coupon that expired before confirmation and keeps the cart', functio
     $this->assertDatabaseCount('orders', 0);
     expect(app(CartService::class)->count())->toBe(2);
 });
+
+it('confirms at once an order the coupon covers entirely, with nothing to charge', function (Closure $coupon) {
+    Notification::fake();
+    $coupon(Coupon::factory())->create(['code' => 'PRESENTE']);
+
+    $page = checkoutWithAddress()->set('couponCode', 'presente')->call('applyCoupon')->call('placeOrder');
+
+    $order = Order::query()->sole();
+    $page->assertRedirect(route('orders.show', $order));
+
+    expect($order->total_cents)->toBe(0)
+        ->and($order->status)->toBe(OrderStatus::Paid)
+        ->and(Payment::count())->toBe(0);
+
+    foreach ([OrderConfirmation::class => 'não há nada a pagar', PaymentConfirmed::class => 'Pedido confirmado'] as $mail => $text) {
+        Notification::assertSentTo($this->customer, $mail, fn ($n, array $channels, User $to) => str_contains(
+            (string) $n->toMail($to)->render(), $text,
+        ));
+    }
+
+    $this->get(route('orders.show', $order))->assertOk()->assertSee('Pago')->assertDontSee('Cobrança pendente');
+
+    // The back office ships it like any other, and cancelling leaves nothing to give back.
+    Livewire::actingAs(User::factory()->admin()->create())->test(OrderPanel::class, ['order' => $order])
+        ->assertSee('Marcar como enviado')
+        ->assertSee('Sem cobrança')
+        ->call('cancel')
+        ->assertDontSee('Registrar reembolso feito');
+})->with([
+    'percentage' => [fn ($coupon) => $coupon->percentage(100)],
+    'fixed amount above the cart' => [fn ($coupon) => $coupon->fixed(99_900)],
+]);

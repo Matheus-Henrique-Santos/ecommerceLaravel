@@ -147,6 +147,13 @@ class CheckoutPage extends Component
             return;
         }
 
+        if ($order->total()->isZero()) {
+            session()->flash('status', "Pedido {$order->number} confirmado! O cupom cobriu o valor todo, então não há nada a pagar.");
+            $this->redirectRoute('orders.show', $order);
+
+            return;
+        }
+
         try {
             $payment = $startPayment->handle($order);
         } catch (PaymentGatewayUnavailable|OrderNotPayable) {

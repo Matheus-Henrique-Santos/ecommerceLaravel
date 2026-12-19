@@ -106,7 +106,7 @@
                     <p>O provedor confirmou {{ $received->format() }}, valor diferente da cobrança. Trate com o cliente.</p>
                 @endif
             @else
-                <p>Cobrança ainda não gerada.</p>
+                <p>{{ $order->total()->isZero() ? 'Sem cobrança: o cupom cobriu o valor todo.' : 'Cobrança ainda não gerada.' }}</p>
             @endif
 
             @if ($order->discount_cents > 0)
