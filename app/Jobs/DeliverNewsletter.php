@@ -6,7 +6,6 @@ use App\Models\NewsletterIssue;
 use App\Models\NewsletterSubscriber;
 use App\Notifications\Site\NewsletterPublished;
 use Illuminate\Contracts\Queue\ShouldQueue;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
