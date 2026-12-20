@@ -87,13 +87,17 @@ class AppServiceProvider extends ServiceProvider
         // the IP, so every throttled route shares one counter: signing up, subscribing to
         // the newsletter and unsubscribing would lock the visitor out of the contact form.
         // tests/Feature/RateLimitTest.php refuses numeric throttles on any route.
-        foreach (['register' => 6, 'newsletter' => 5, 'newsletter-unsubscribe' => 10, 'contact' => 5] as $form => $perMinute) {
+        foreach (['register' => 6, 'password-email' => 5, 'password-reset' => 10, 'newsletter' => 5, 'newsletter-unsubscribe' => 10, 'contact' => 5] as $form => $perMinute) {
             RateLimiter::for($form, fn (Request $request) => Limit::perMinute($perMinute)->by($form.'|'.$request->ip()));
         }
 
         // Opening a charge again and downloading the boleto call the payment provider.
         RateLimiter::for('order-payment', fn (Request $request) => Limit::perMinute(20)
             ->by('order-payment|'.($request->user()?->getAuthIdentifier() ?: $request->ip())));
+
+        // Per account: the form asks for the current password, which must not be guessable here.
+        RateLimiter::for('password-change', fn (Request $request) => Limit::perMinute(6)
+            ->by('password-change|'.$request->user()?->getAuthIdentifier()));
 
         Password::defaults(fn () => $this->app->isProduction()
             ? Password::min(8)->letters()->mixedCase()->numbers()->uncompromised()

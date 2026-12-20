@@ -18,6 +18,8 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->redirectGuestsTo(fn () => route('login'));
         $middleware->redirectUsersTo(fn () => route('site.index'));
+        // Changing the password signs out the other browsers (App\Accounts\ChangePassword).
+        $middleware->authenticateSessions();
         $middleware->validateCsrfTokens(except: ['webhooks/*']);
         $middleware->api(prepend: [ForceJsonResponse::class]);
         $middleware->throttleApi();
