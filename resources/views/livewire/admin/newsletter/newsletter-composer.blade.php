@@ -24,7 +24,7 @@
 
         <div class="admin-form-actions">
             <button type="submit" wire:loading.attr="disabled">Enviar aos inscritos</button>
-            <button type="button" class="cart-remove" wire:click="sendTest" wire:loading.attr="disabled">Enviar teste para mim</button>
+            <button type="button" class="cart-remove" wire:click="sendTest" wire:loading.attr="disabled" data-validates>Enviar teste para mim</button>
         </div>
     </form>
 

@@ -552,7 +552,8 @@ tests/Unit             testes unitários e regras de arquitetura (Pest arch)
   tem rate limit e bag de erros própria (não marca o campo `email` da página onde está). Todo e-mail
   traz o cancelamento por token (cabeçalho `List-Unsubscribe` incluído). O envio sai do painel
   (`/admin/newsletter`), com teste para quem escreve, no máximo uma por semana; cada cópia é reservada
-  com a fila na mesma transação, então um envio interrompido continua sem repetir ninguém.
+  com a fila na mesma transação, então um envio interrompido continua sem repetir ninguém. Para
+  os e-mails que falharam, use "Continuar envio" no painel, não `queue:retry`.
 - **Contato sem banco:** a mensagem vai por e-mail em fila para os administradores, com `Reply-To` do
   visitante e o texto escapado; no ambiente local cai no Mailpit.
 

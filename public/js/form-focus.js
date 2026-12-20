@@ -20,26 +20,38 @@
         });
     }
 
+    const followRequest = (form, button) => {
+        const observer = new MutationObserver(() => {
+            if (button.disabled) return;
+            observer.disconnect();
+
+            // Next frame: the new HTML, with or without errors, is already in place.
+            requestAnimationFrame(() => {
+                const field = form.querySelector(INVALID);
+                if (field) field.focus();
+                else if (button.isConnected && document.activeElement === document.body) {
+                    button.focus({ preventScroll: true });
+                }
+            });
+        });
+
+        observer.observe(button, { attributeFilter: ['disabled'] });
+    };
+
     document.addEventListener(
         'submit',
         ({ target: form, submitter }) => {
-            if (!submitter || !form.hasAttribute('wire:submit')) return;
+            if (submitter && form.hasAttribute('wire:submit')) followRequest(form, submitter);
+        },
+        { capture: true },
+    );
 
-            const observer = new MutationObserver(() => {
-                if (submitter.disabled) return;
-                observer.disconnect();
-
-                // Next frame: the new HTML, with or without errors, is already in place.
-                requestAnimationFrame(() => {
-                    const field = form.querySelector(INVALID);
-                    if (field) field.focus();
-                    else if (submitter.isConnected && document.activeElement === document.body) {
-                        submitter.focus({ preventScroll: true });
-                    }
-                });
-            });
-
-            observer.observe(submitter, { attributeFilter: ['disabled'] });
+    // A second action that also checks the fields, like sending a test of the newsletter.
+    document.addEventListener(
+        'click',
+        ({ target }) => {
+            const button = target.closest('button[data-validates]');
+            if (button?.form) followRequest(button.form, button);
         },
         { capture: true },
     );
