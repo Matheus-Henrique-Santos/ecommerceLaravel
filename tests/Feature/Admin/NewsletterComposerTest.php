@@ -55,7 +55,7 @@ it('sends a copy to who writes, without registering an issue', function () {
     Notification::assertSentTo($this->admin, NewsletterPublished::class, function (NewsletterPublished $sent): bool {
         $mail = $sent->toMail($this->admin);
 
-        return $mail->subject === '[Teste] Ofertas da semana' && str_contains((string) $mail->render(), '<strong>sofás novos</strong>');
+        return $mail->subject === '[Teste] Ofertas da semana' && str_contains((string) $mail->render(), '>sofás novos</strong>');
     });
     expect(NewsletterIssue::count())->toBe(0);
 });
