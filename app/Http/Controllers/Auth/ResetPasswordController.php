@@ -34,10 +34,15 @@ class ResetPasswordController extends Controller
             ]);
         }
 
-        // The link may be opened by someone signed in, even into another account.
-        Auth::guard('web')->logout();
-        $request->session()->invalidate();
-        $request->session()->regenerateToken();
+        if (Auth::guard('web')->check()) {
+            // The link may be opened by someone signed in, even into another account.
+            Auth::guard('web')->logout();
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+        } else {
+            // A visitor keeps the cart and the page they were going to (the checkout, often).
+            $request->session()->regenerate();
+        }
 
         return redirect()->route('login')->with('status', 'Senha alterada. Entre com a nova senha.');
     }

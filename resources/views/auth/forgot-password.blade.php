@@ -24,6 +24,8 @@
         <button type="submit">Enviar link</button>
     </form>
 
-    <p>Lembrou? <a href="{{ route('login') }}">Entrar</a></p>
+    @guest
+        <p>Lembrou? <a href="{{ route('login') }}">Entrar</a></p>
+    @endguest
 </main>
 @endsection

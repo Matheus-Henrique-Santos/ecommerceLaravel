@@ -1,7 +1,9 @@
 <?php
 
 use App\Accounts\ChangePassword;
+use App\Cart\CartService;
 use App\Jobs\SendPasswordResetLink;
+use App\Models\Product;
 use App\Models\User;
 use App\Notifications\Account\PasswordChanged;
 use App\Notifications\Account\ResetPasswordLink;
@@ -147,8 +149,54 @@ it('limits the guesses of the current password per account', function () {
     $this->put(route('account.password.update'), $form)->assertTooManyRequests();
 });
 
-it('keeps visitors out of the change and signed in customers out of the forgot page', function () {
+it('keeps visitors out of the change, and lets who is signed in ask for another link', function () {
     $this->get(route('account.password.edit'))->assertRedirect(route('login'));
     $this->get(route('login'))->assertSee(route('password.request'));
-    $this->actingAs($this->user)->get(route('password.request'))->assertRedirect(route('site.index'));
+    $this->actingAs($this->user)->get(route('password.request'))->assertOk();
 });
+
+it('keeps the cart and the way to the checkout of a visitor who makes a new password', function () {
+    $product = Product::factory()->create(['stock' => 5]);
+    app(CartService::class)->add($product);
+    $this->get(route('checkout'))->assertRedirect(route('login'));
+
+    $this->post(route('password.update'), [
+        'token' => Password::createToken($this->user),
+        'email' => 'ana@example.com',
+        'password' => 'novasenha1',
+        'password_confirmation' => 'novasenha1',
+    ])->assertRedirect(route('login'));
+    $this->post(route('login.store'), ['login' => 'ana@example.com', 'password' => 'novasenha1'])
+        ->assertRedirect(route('checkout'));
+
+    expect($this->user->cart()->sole()->items()->sole()->product_id)->toBe($product->id);
+});
+
+it('ends the session of another account when the link is opened there', function () {
+    $this->post(route('login.store'), ['login' => User::factory()->create()->email, 'password' => 'password']);
+
+    $this->post(route('password.update'), [
+        'token' => Password::createToken($this->user),
+        'email' => 'ana@example.com',
+        'password' => 'novasenha1',
+        'password_confirmation' => 'novasenha1',
+    ])->assertRedirect(route('login'));
+
+    $this->assertGuest();
+});
+
+it('renews "keep me connected" in the browser that changed the password', function (bool $remembered) {
+    $login = $this->post(route('login.store'), ['login' => 'ana@example.com', 'password' => 'password', 'remember' => $remembered]);
+    $cookie = Auth::guard('web')->getRecallerName();
+
+    if ($remembered) {
+        $this->withCookie($cookie, (string) $login->getCookie($cookie)->getValue());
+    }
+
+    $changed = $this->put(route('account.password.update'), ['current_password' => 'password', 'password' => 'novasenha1', 'password_confirmation' => 'novasenha1'])
+        ->assertRedirect(route('account.password.edit'));
+
+    $remembered
+        ? expect((string) $changed->getCookie($cookie)?->getValue())->toContain((string) $this->user->fresh()->remember_token)
+        : $changed->assertCookieMissing($cookie);
+})->with(['with it' => true, 'without it' => false]);

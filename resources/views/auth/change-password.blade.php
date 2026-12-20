@@ -38,6 +38,6 @@
         <button type="submit">Trocar senha</button>
     </form>
 
-    <p>Não lembra a senha atual? Saia da conta e use "Esqueci minha senha" na tela de entrada.</p>
+    <p><a href="{{ route('password.request') }}">Esqueci minha senha atual</a></p>
 </main>
 @endsection

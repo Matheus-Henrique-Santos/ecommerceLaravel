@@ -48,13 +48,14 @@ Route::middleware('guest')->group(function () {
     Route::post('/cadastro', [RegisterController::class, 'store'])
         ->middleware('throttle:register')
         ->name('register.store');
-    Route::get('/esqueci-minha-senha', [ForgotPasswordController::class, 'create'])->name('password.request');
-    Route::post('/esqueci-minha-senha', [ForgotPasswordController::class, 'store'])
-        ->middleware('throttle:password-email')
-        ->name('password.email');
 });
 
-// Not for guests only: the link in the e-mail must work in a browser that is signed in.
+// Not for guests only: the link in the e-mail, and asking for another when it expired,
+// must work in a browser that is signed in.
+Route::get('/esqueci-minha-senha', [ForgotPasswordController::class, 'create'])->name('password.request');
+Route::post('/esqueci-minha-senha', [ForgotPasswordController::class, 'store'])
+    ->middleware('throttle:password-email')
+    ->name('password.email');
 Route::get('/redefinir-senha/{token}', [ResetPasswordController::class, 'edit'])->name('password.reset');
 Route::post('/redefinir-senha', [ResetPasswordController::class, 'update'])
     ->middleware('throttle:password-reset')
