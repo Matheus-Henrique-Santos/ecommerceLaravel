@@ -226,7 +226,7 @@ test('the back office ships, delivers, cancels and refunds orders', async ({ pag
     await expect(page.getByText(/Reembolsado em \d/)).toBeVisible();
 });
 
-test('an admin creates, uses in the form and removes a category and a coupon', async ({ page }, info) => {
+test('an admin handles categories and coupons and writes the newsletter', async ({ page }, info) => {
     const suffix = uniqueSuffix().toUpperCase();
     const done = (text: string) => page.getByRole('status').filter({ hasText: text });
     const accept = () => page.once('dialog', (dialog) => void dialog.accept());
@@ -267,6 +267,18 @@ test('an admin creates, uses in the form and removes a category and a coupon', a
     accept();
     await page.getByRole('button', { name: `Remover E2E-${suffix}` }).click();
     await expect(done('removido.')).toBeFocused();
+
+    // The newsletter only as far as the test copy: the real one goes out at most once a week.
+    await page.goto('/admin');
+    await page.getByRole('main').getByRole('link', { name: 'Newsletter' }).click();
+    await page.getByRole('button', { name: 'Enviar teste para mim' }).click();
+    await expectFocusedError(page.getByLabel('Assunto'), 'O campo assunto é obrigatório.');
+    await page.getByLabel('Assunto').fill(`Ofertas ${suffix}`);
+    await page.getByLabel('Texto').fill('Chegaram **sofás novos**, com frete por nossa conta nesta semana.');
+    await page.getByRole('button', { name: 'Enviar teste para mim' }).click();
+    await expect(done('Teste enviado para')).toBeFocused();
+    await expectLayoutIntact(page);
+    await shot(page, info, '11i-admin-newsletter');
 });
 
 test('wrong password is refused with a message next to the field', async ({ page }, info) => {

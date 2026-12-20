@@ -1,0 +1,54 @@
+@use('App\Calendar\BusinessDays')
+<section class="admin-manager">
+    @if ($notice !== '')
+        <p class="admin-notice" role="status" tabindex="-1" wire:key="notice-{{ md5($notice) }}" x-data x-init="$el.focus()">{{ $notice }}</p>
+    @elseif ($problem !== '')
+        <p class="checkout-alert" role="alert" tabindex="-1" wire:key="problem-{{ md5($problem) }}" x-data x-init="$el.focus()">{{ $problem }}</p>
+    @endif
+
+    <form wire:submit="send" wire:confirm="Enviar para {{ $subscribers }} {{ $subscribers === 1 ? 'inscrito' : 'inscritos' }}? Não dá para desfazer." class="admin-form" novalidate>
+        <p>{{ $subscribers }} {{ $subscribers === 1 ? 'pessoa inscrita' : 'pessoas inscritas' }}. No máximo uma newsletter por semana, como o rodapé da loja promete.</p>
+
+        <label>
+            Assunto
+            <input type="text" wire:model="subject" maxlength="120" required @error('subject') aria-invalid="true" aria-describedby="newsletter-subject-error" @enderror>
+        </label>
+        @error('subject') <p class="form-error" id="newsletter-subject-error">{{ $message }}</p> @enderror
+
+        <label>
+            Texto
+            <textarea wire:model="body" rows="12" required aria-describedby="newsletter-body-hint @error('body') newsletter-body-error @enderror" @error('body') aria-invalid="true" @enderror></textarea>
+        </label>
+        <p id="newsletter-body-hint">Aceita Markdown: **negrito**, [texto](https://endereço), listas com hífen. O link para cancelar a inscrição entra sozinho.</p>
+        @error('body') <p class="form-error" id="newsletter-body-error">{{ $message }}</p> @enderror
+
+        <div class="admin-form-actions">
+            <button type="submit" wire:loading.attr="disabled">Enviar aos inscritos</button>
+            <button type="button" class="cart-remove" wire:click="sendTest" wire:loading.attr="disabled">Enviar teste para mim</button>
+        </div>
+    </form>
+
+    <h2>Enviadas</h2>
+    <div class="table-scroll">
+    <table class="cart-table">
+        <thead>
+            <tr>
+                <th scope="col">Assunto</th>
+                <th scope="col">Data</th>
+                <th scope="col">Destinatários</th>
+            </tr>
+        </thead>
+        <tbody>
+            @forelse ($issues as $issue)
+                <tr wire:key="issue-{{ $issue->id }}">
+                    <td class="order-line">{{ $issue->subject }}</td>
+                    <td data-label="Data">{{ $issue->sent_at->copy()->timezone(BusinessDays::TIMEZONE)->format('d/m/Y H:i') }}</td>
+                    <td data-label="Destinatários">{{ $issue->recipients_count }}</td>
+                </tr>
+            @empty
+                <tr><td colspan="3">Nenhuma newsletter enviada ainda.</td></tr>
+            @endforelse
+        </tbody>
+    </table>
+    </div>
+</section>

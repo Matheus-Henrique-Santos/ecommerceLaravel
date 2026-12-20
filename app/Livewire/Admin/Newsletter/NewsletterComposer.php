@@ -1,0 +1,88 @@
+<?php
+
+namespace App\Livewire\Admin\Newsletter;
+
+use App\Models\NewsletterIssue;
+use App\Models\NewsletterSubscriber;
+use App\Models\User;
+use App\Newsletter\NewsletterNotDue;
+use App\Newsletter\SendNewsletter;
+use App\Notifications\Site\NewsletterPublished;
+use Illuminate\Contracts\View\View;
+use Illuminate\Support\Facades\Gate;
+use Livewire\Component;
+
+/**
+ * Writes an issue of the newsletter, sends a copy to who is writing and then to every
+ * subscriber. Every action checks the permission again.
+ */
+class NewsletterComposer extends Component
+{
+    public const HISTORY = 10;
+
+    public string $subject = '';
+
+    public string $body = '';
+
+    public string $notice = '';
+
+    public string $problem = '';
+
+    public function mount(): void
+    {
+        Gate::authorize('access-admin');
+    }
+
+    public function updated(string $property): void
+    {
+        $this->resetErrorBag($property);
+    }
+
+    public function sendTest(): void
+    {
+        $author = $this->check();
+        $author->notify(new NewsletterPublished($this->subject, $this->body));
+
+        $this->notice = "Teste enviado para {$author->email}.";
+    }
+
+    public function send(SendNewsletter $sendNewsletter): void
+    {
+        $author = $this->check();
+
+        try {
+            $sendNewsletter($this->subject, $this->body, $author);
+        } catch (NewsletterNotDue $notDue) {
+            $this->problem = $notDue->getMessage();
+
+            return;
+        }
+
+        $this->reset('subject', 'body');
+        $this->notice = 'Newsletter a caminho dos inscritos.';
+    }
+
+    public function render(): View
+    {
+        return view('livewire.admin.newsletter.newsletter-composer', [
+            'subscribers' => NewsletterSubscriber::query()->active()->count(),
+            'issues' => NewsletterIssue::query()->withCount('recipients')->latest('sent_at')->limit(self::HISTORY)->get(),
+        ]);
+    }
+
+    private function check(): User
+    {
+        Gate::authorize('access-admin');
+
+        $this->reset('notice', 'problem');
+        $this->subject = trim($this->subject);
+        $this->body = trim($this->body);
+        $this->validate([
+            'subject' => ['required', 'string', 'max:120'],
+            'body' => ['required', 'string', 'min:20', 'max:10000'],
+        ], attributes: ['subject' => 'assunto', 'body' => 'texto']);
+
+        /** @var User */
+        return auth()->user();
+    }
+}

@@ -25,6 +25,7 @@
 
     <p><a class="admin-button" href="{{ route('admin.products.index') }}">Gerenciar produtos</a>
         <a class="admin-button" href="{{ route('admin.categories.index') }}">Categorias</a>
-        <a class="admin-button" href="{{ route('admin.coupons.index') }}">Cupons</a></p>
+        <a class="admin-button" href="{{ route('admin.coupons.index') }}">Cupons</a>
+        <a class="admin-button" href="{{ route('admin.newsletter.index') }}">Newsletter</a></p>
 </main>
 @endsection

@@ -181,10 +181,11 @@ A aplicação fica disponível em `http://localhost:8050`. Se usar outra porta, 
 endereços das imagens enviadas e os links dos e-mails saem dele.
 
 Contas de demonstração (senha `password`): `admin@example.com` (acessa `/admin`, com os
-pedidos, produtos, categorias e cupons) e `cliente@example.com`. Para dar acesso administrativo a uma conta existente:
+pedidos, produtos, categorias, cupons e newsletter) e `cliente@example.com`. Para dar acesso administrativo a uma conta existente:
 
 ```bash
 php artisan user:promote email@exemplo.com
+php artisan user:demote email@exemplo.com    # tira o acesso na hora; o último admin não sai
 ```
 
 Cupons de demonstração (aplicados na tela de checkout): `BEMVINDO10` (10%, um uso por cliente),
@@ -549,7 +550,9 @@ tests/Unit             testes unitários e regras de arquitetura (Pest arch)
 - **Newsletter sem vazar quem assinou:** o formulário do rodapé responde igual para e-mail novo ou já
   inscrito, envia a confirmação só quando a inscrição fica ativa (repetir não lota a caixa de ninguém),
   tem rate limit e bag de erros própria (não marca o campo `email` da página onde está). Todo e-mail
-  traz o cancelamento por token (cabeçalho `List-Unsubscribe` incluído).
+  traz o cancelamento por token (cabeçalho `List-Unsubscribe` incluído). O envio sai do painel
+  (`/admin/newsletter`), com teste para quem escreve, no máximo uma por semana; cada cópia é reservada
+  com a fila na mesma transação, então um envio interrompido continua sem repetir ninguém.
 - **Contato sem banco:** a mensagem vai por e-mail em fila para os administradores, com `Reply-To` do
   visitante e o texto escapado; no ambiente local cai no Mailpit.
 

@@ -101,6 +101,7 @@ Route::middleware(['auth', 'can:access-admin'])
 
         Route::view('/categorias', 'admin.categories.index')->name('categories.index');
         Route::view('/cupons', 'admin.coupons.index')->name('coupons.index');
+        Route::view('/newsletter', 'admin.newsletter.index')->name('newsletter.index');
 
         Route::get('/produtos', [ProductController::class, 'index'])
             ->can('viewAny', Product::class)
