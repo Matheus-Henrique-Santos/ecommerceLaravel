@@ -6,6 +6,10 @@
 <main class="auth-page">
     <h1>Entrar</h1>
 
+    @if (session('status'))
+        <p class="admin-notice" role="status">{{ session('status') }}</p>
+    @endif
+
     <form method="POST" action="{{ route('login.store') }}" class="auth-form" novalidate>
         @csrf
 
@@ -29,6 +33,7 @@
         <button type="submit">Entrar</button>
     </form>
 
+    <p><a href="{{ route('password.request') }}">Esqueci minha senha</a></p>
     <p>Ainda não tem conta? <a href="{{ route('register') }}">Cadastre-se</a></p>
 </main>
 @endsection

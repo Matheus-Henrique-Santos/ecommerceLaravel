@@ -37,5 +37,7 @@
 
         {{ $orders->links('pagination.store') }}
     @endif
+
+    <p><a href="{{ route('account.password.edit') }}">Trocar senha</a></p>
 </main>
 @endsection

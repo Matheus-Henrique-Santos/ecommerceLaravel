@@ -129,7 +129,7 @@ defina `APP_KEY` no ambiente.
 
 ### Validar no seu PC
 
-Um comando sobe a stack (se ainda não estiver no ar) e percorre, num Chromium de verdade, os mesmos fluxos do e2e do CI com o login **Matheus / 123**: painel administrativo com produto criado e removido, vitrine, produto, carrinho, cadastro de cliente, cupom, checkout, pagamento aprovado pelo webhook assinado do gateway fake, pedido enviado, entregue, cancelado e reembolsado pelo painel, categoria e cupom criados e removidos, meus pedidos, newsletter (inscrição e cancelamento pelo e-mail), contato, página 404, API com e sem token e as telas no celular.
+Um comando sobe a stack (se ainda não estiver no ar) e percorre, num Chromium de verdade, os mesmos fluxos do e2e do CI com o login **Matheus / 123**: painel administrativo com produto criado e removido, vitrine, produto, carrinho, cadastro de cliente, cupom, checkout, pagamento aprovado pelo webhook assinado do gateway fake, pedido enviado, entregue, cancelado e reembolsado pelo painel, categoria e cupom criados e removidos, meus pedidos, newsletter (inscrição e cancelamento pelo e-mail), senha esquecida e trocada (com o outro navegador desconectado), contato, página 404, API com e sem token e as telas no celular.
 
 Cada tela capturada (inclusive com os erros de formulário à mostra) também passa pelo **axe-core**: qualquer violação das regras WCAG 2.1 A/AA que ele detecta (contraste, rótulos, ARIA) derruba o fluxo e aparece no relatório com o elemento e o motivo.
 
@@ -146,7 +146,7 @@ Precisa, além do Docker, do **Node.js 20+** (Windows: `winget install OpenJS.No
 Ao final aparece o resumo e onde está o resultado, numa pasta nova por execução (fora do Git):
 
 ```text
-Validação: 13/13 fluxos ok
+Validação: 14/14 fluxos ok
 Relatório: validacao/2026-12-17_2110/relatorio/index.html
 Prints:    validacao/2026-12-17_2110/screenshots
 ```

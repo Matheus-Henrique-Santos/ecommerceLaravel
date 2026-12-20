@@ -5,8 +5,10 @@
 return [
     'boolean' => 'O campo :attribute deve ser verdadeiro ou falso.',
     'confirmed' => 'A confirmação do campo :attribute não confere.',
+    'current_password' => 'A senha atual não confere.',
     'date' => 'O campo :attribute deve ser uma data válida.',
     'date_format' => 'O campo :attribute deve ser uma data válida.',
+    'different' => 'Os campos :attribute e :other devem ser diferentes.',
     'email' => 'O campo :attribute deve ser um e-mail válido, como nome@exemplo.com.',
     'enum' => 'O valor escolhido para :attribute é inválido.',
     'exists' => 'O valor escolhido para :attribute é inválido.',
@@ -43,6 +45,7 @@ return [
 
     'attributes' => [
         'category' => 'categoria',
+        'current_password' => 'senha atual',
         'device_name' => 'nome do dispositivo',
         'email' => 'e-mail',
         'login' => 'usuário ou e-mail',
