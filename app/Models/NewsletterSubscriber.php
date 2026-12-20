@@ -62,6 +62,21 @@ class NewsletterSubscriber extends Model
         $query->whereNull('unsubscribed_at');
     }
 
+    /**
+     * Who should get the issue and has no copy queued: a send in progress, or the e-mails
+     * given up on.
+     *
+     * @param  Builder<NewsletterSubscriber>  $query
+     */
+    public function scopeMissing(Builder $query, NewsletterIssue $issue): void
+    {
+        $query->whereNull('unsubscribed_at')
+            ->where('subscribed_at', '<=', $issue->sent_at)
+            ->whereNotExists(fn ($deliveries) => $deliveries->from('newsletter_deliveries')
+                ->whereColumn('newsletter_deliveries.newsletter_subscriber_id', 'newsletter_subscribers.id')
+                ->where('newsletter_deliveries.newsletter_issue_id', $issue->id));
+    }
+
     public function isActive(): bool
     {
         return $this->unsubscribed_at === null;

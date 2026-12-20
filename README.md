@@ -111,7 +111,7 @@ migra, semeia e espera o healthcheck. No WSL, clone dentro do Linux (`~/...`), n
 | Serviço    | Função                                                                   |
 |------------|--------------------------------------------------------------------------|
 | `app`      | loja; roda migrations e seed na subida (o seed só cria o que falta: preço, estoque e exclusões feitos no admin sobrevivem ao restart) |
-| `queue`    | `queue:work` processando webhooks e e-mails; só sobe com o app saudável  |
+| `queue`    | `queue:work --queue=default,newsletter` processando webhooks e e-mails; só sobe com o app saudável  |
 | `scheduler`| `schedule:work`: a cada 5 min cancela pedidos não pagos há mais de `PENDING_ORDER_TTL_MINUTES` (30) e devolve o estoque |
 | `postgres` | PostgreSQL 16 com volume persistente (`127.0.0.1:5450`)                  |
 | `mailpit`  | caixa de e-mails                                                         |
@@ -173,7 +173,7 @@ php artisan key:generate
 php artisan migrate --seed   # cria o catálogo e as contas de demonstração
 php artisan storage:link     # expõe as imagens enviadas pelo painel em /storage
 php artisan serve --port=8050
-php artisan queue:work       # em outro terminal: e-mails e pagamentos
+php artisan queue:work --queue=default,newsletter   # em outro terminal: e-mails e pagamentos
 php artisan schedule:work    # em outro terminal: expira pedidos não pagos
 ```
 
@@ -197,7 +197,7 @@ resposta do gateway pelo endpoint real de webhook e processe a fila:
 
 ```bash
 php artisan payments:simulate 20261129-A1B2C3            # aprova (use --refuse para recusar)
-php artisan queue:work --stop-when-empty
+php artisan queue:work --queue=default,newsletter --stop-when-empty
 ```
 
 ### Pagamento por boleto (boleto-api)
@@ -292,7 +292,7 @@ Sem `TRUSTED_PROXIES` as páginas saem com links `http://` (que o navegador bloq
 limites por IP passam a valer para todos os visitantes juntos. O proxy precisa repassar o `Host` original e
 enviar `X-Forwarded-For` e `X-Forwarded-Proto`.
 
-São três processos com a mesma imagem e o mesmo ambiente: a loja, `php artisan queue:work --tries=3` e
+São três processos com a mesma imagem e o mesmo ambiente: a loja, `php artisan queue:work --queue=default,newsletter --tries=3` e
 `php artisan schedule:work`.
 
 ## API REST v1

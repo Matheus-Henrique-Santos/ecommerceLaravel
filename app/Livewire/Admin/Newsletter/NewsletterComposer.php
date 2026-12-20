@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Admin\Newsletter;
 
+use App\Jobs\DeliverNewsletter;
 use App\Models\NewsletterIssue;
 use App\Models\NewsletterSubscriber;
 use App\Models\User;
@@ -62,11 +63,27 @@ class NewsletterComposer extends Component
         $this->notice = 'Newsletter a caminho dos inscritos.';
     }
 
+    /** Queues again whoever of the last issue is still without a copy; nobody gets two. */
+    public function resume(): void
+    {
+        Gate::authorize('access-admin');
+
+        $this->reset('notice', 'problem');
+        $issue = NewsletterIssue::query()->latest('sent_at')->firstOrFail();
+        DeliverNewsletter::dispatch($issue);
+
+        $this->notice = "Envio de \"{$issue->subject}\" retomado.";
+    }
+
     public function render(): View
     {
+        $issues = NewsletterIssue::query()->withCount('recipients')->latest('sent_at')->limit(self::HISTORY)->get();
+        $last = $issues->first();
+
         return view('livewire.admin.newsletter.newsletter-composer', [
             'subscribers' => NewsletterSubscriber::query()->active()->count(),
-            'issues' => NewsletterIssue::query()->withCount('recipients')->latest('sent_at')->limit(self::HISTORY)->get(),
+            'issues' => $issues,
+            'missing' => $last === null ? 0 : NewsletterSubscriber::query()->missing($last)->count(),
         ]);
     }
 

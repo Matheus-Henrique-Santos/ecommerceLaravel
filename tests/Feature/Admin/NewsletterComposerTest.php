@@ -9,6 +9,7 @@ use App\Notifications\Site\NewsletterPublished;
 use Illuminate\Notifications\AnonymousNotifiable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Queue;
 use Livewire\Livewire;
 
 beforeEach(function () {
@@ -97,6 +98,46 @@ it('continues an interrupted send only with who is missing', function () {
     DeliverNewsletter::dispatchSync($issue);
 
     expect(newsletterRecipients())->toBe(['rui@example.com']);
+});
+
+it('gives back the copy that could not be sent, for the panel to continue', function () {
+    $ana = subscribe('ana@example.com');
+    $page = Livewire::actingAs($this->admin)->test(NewsletterComposer::class)
+        ->set('subject', 'Ofertas da semana')
+        ->set('body', 'Chegaram sofás novos com frete grátis.')
+        ->call('send')
+        ->assertDontSee('Continuar envio');
+
+    $issue = NewsletterIssue::sole();
+    (new NewsletterPublished($issue->subject, $issue->body, $ana, $issue->id))->failed(null);
+
+    $page->call('$refresh')->assertSee('Falta 1 pessoa na última newsletter')
+        ->call('resume')
+        ->assertSee('retomado.')
+        ->assertDontSee('Continuar envio');
+    expect(newsletterRecipients())->toBe(['ana@example.com', 'ana@example.com'])
+        ->and($issue->recipients()->count())->toBe(1);
+});
+
+it('waits behind payments, orders and password links, in batches', function () {
+    Queue::fake();
+    $ana = subscribe('ana@example.com');
+    $issue = NewsletterIssue::query()->create(['subject' => 'Ofertas', 'body' => 'Sofás novos na loja.', 'sent_at' => now()]);
+
+    expect((new NewsletterPublished('Ofertas', 'Sofás novos.', $ana, $issue->id))->queue)->toBe('newsletter')
+        ->and((new NewsletterPublished('Ofertas', 'Sofás novos.'))->queue)->toBeNull()
+        ->and(file_get_contents(base_path('compose.yaml')))->toContain('--queue=default,newsletter');
+
+    foreach (range(1, DeliverNewsletter::BATCH) as $i) {
+        subscribe("cliente{$i}@example.com");
+    }
+    (new DeliverNewsletter($issue))->handle();
+
+    Queue::assertPushedOn('newsletter', DeliverNewsletter::class);
+    expect($issue->recipients()->count())->toBe(DeliverNewsletter::BATCH);
+    (new DeliverNewsletter($issue))->handle();
+    expect($issue->recipients()->count())->toBe(DeliverNewsletter::BATCH + 1);
+    Queue::assertPushed(DeliverNewsletter::class, 1);
 });
 
 it('does not reach who unsubscribed while the e-mail waited in the queue', function () {

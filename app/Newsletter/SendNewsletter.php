@@ -9,6 +9,7 @@ use App\Models\NewsletterSubscriber;
 use App\Models\User;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Registers an issue and queues its delivery. The footer promises at most one a week,
@@ -36,16 +37,19 @@ final class SendNewsletter
                 throw new NewsletterNotDue('Ninguém está inscrito na newsletter ainda.');
             }
 
-            $issue = NewsletterIssue::query()->create([
-                'subject' => $subject,
-                'body' => $body,
-                'sent_by' => $author->id,
-                'sent_at' => now(),
-            ]);
+            // Together: an issue that counts for the week always has its delivery queued.
+            return DB::transaction(function () use ($subject, $body, $author): NewsletterIssue {
+                $issue = NewsletterIssue::query()->create([
+                    'subject' => $subject,
+                    'body' => $body,
+                    'sent_by' => $author->id,
+                    'sent_at' => now(),
+                ]);
 
-            DeliverNewsletter::dispatch($issue)->afterCommit();
+                DeliverNewsletter::dispatch($issue);
 
-            return $issue;
+                return $issue;
+            });
         });
     }
 

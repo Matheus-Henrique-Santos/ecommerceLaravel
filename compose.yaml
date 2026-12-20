@@ -87,7 +87,7 @@ services:
   # que o worker procure a tabela jobs antes de ela existir.
   queue:
     <<: *app
-    command: ["php", "artisan", "queue:work", "--tries=3", "--backoff=10", "--max-time=3600"]
+    command: ["php", "artisan", "queue:work", "--queue=default,newsletter", "--tries=3", "--backoff=10", "--max-time=3600"]
     depends_on:
       app:
         condition: service_healthy

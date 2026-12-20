@@ -7,7 +7,6 @@ use App\Models\NewsletterSubscriber;
 use App\Notifications\Site\NewsletterPublished;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 
@@ -19,11 +18,20 @@ final class DeliverNewsletter implements ShouldQueue
 {
     use Queueable;
 
+    /** Behind the orders, payments and password links of the default queue (see the worker in compose.yaml). */
+    public const QUEUE = 'newsletter';
+
+    /** Few enough to finish well before the queue gives the job to another worker (retry_after). */
+    public const BATCH = 500;
+
     public int $tries = 5;
 
-    public int $timeout = 300;
+    public int $timeout = 60;
 
-    public function __construct(public NewsletterIssue $issue) {}
+    public function __construct(public NewsletterIssue $issue)
+    {
+        $this->onQueue(self::QUEUE);
+    }
 
     /**
      * @return list<int>
@@ -35,17 +43,19 @@ final class DeliverNewsletter implements ShouldQueue
 
     public function handle(): void
     {
-        NewsletterSubscriber::query()
-            ->active()
-            ->where('subscribed_at', '<=', $this->issue->sent_at)
-            ->whereNotExists(fn ($query) => $query->from('newsletter_deliveries')
-                ->whereColumn('newsletter_deliveries.newsletter_subscriber_id', 'newsletter_subscribers.id')
-                ->where('newsletter_deliveries.newsletter_issue_id', $this->issue->id))
-            ->chunkById(200, function (Collection $subscribers): void {
-                foreach ($subscribers as $subscriber) {
-                    $this->deliverTo($subscriber);
-                }
-            });
+        $subscribers = NewsletterSubscriber::query()
+            ->missing($this->issue)
+            ->orderBy('id')
+            ->limit(self::BATCH)
+            ->get();
+
+        foreach ($subscribers as $subscriber) {
+            $this->deliverTo($subscriber);
+        }
+
+        if ($subscribers->count() === self::BATCH) {
+            self::dispatch($this->issue);
+        }
     }
 
     private function deliverTo(NewsletterSubscriber $subscriber): void
@@ -58,7 +68,7 @@ final class DeliverNewsletter implements ShouldQueue
             ]);
 
             if ($reserved === 1) {
-                Notification::route('mail', $subscriber->email)->notify(new NewsletterPublished($this->issue->subject, $this->issue->body, $subscriber));
+                Notification::route('mail', $subscriber->email)->notify(new NewsletterPublished($this->issue->subject, $this->issue->body, $subscriber, $this->issue->id));
             }
         });
     }

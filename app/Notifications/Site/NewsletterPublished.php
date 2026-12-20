@@ -2,12 +2,15 @@
 
 namespace App\Notifications\Site;
 
+use App\Jobs\DeliverNewsletter;
 use App\Models\NewsletterSubscriber;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
+use Illuminate\Support\Facades\DB;
 use Symfony\Component\Mime\Email;
+use Throwable;
 
 /**
  * An issue of the newsletter. Without a subscriber it is the copy an admin sends to
@@ -17,9 +20,27 @@ final class NewsletterPublished extends Notification implements ShouldQueue
 {
     use Queueable;
 
-    public int $tries = 3;
+    public int $tries = 6;
 
-    public function __construct(public string $subject, public string $body, public ?NewsletterSubscriber $subscriber = null) {}
+    public function __construct(
+        public string $subject,
+        public string $body,
+        public ?NewsletterSubscriber $subscriber = null,
+        public ?int $issueId = null,
+    ) {
+        if ($subscriber !== null) {
+            $this->onQueue(DeliverNewsletter::QUEUE);
+        }
+    }
+
+    /** Out of attempts: the copy stops counting as delivered, and the panel offers to continue. */
+    public function failed(?Throwable $exception): void
+    {
+        DB::table('newsletter_deliveries')
+            ->where('newsletter_issue_id', $this->issueId)
+            ->where('newsletter_subscriber_id', $this->subscriber?->id)
+            ->delete();
+    }
 
     /**
      * @return list<string>
@@ -40,7 +61,8 @@ final class NewsletterPublished extends Notification implements ShouldQueue
      */
     public function backoff(): array
     {
-        return [30, 120];
+        // About four hours: a mail server that is down does not cost the week's newsletter.
+        return [60, 300, 900, 3600, 10800];
     }
 
     public function toMail(object $notifiable): MailMessage
