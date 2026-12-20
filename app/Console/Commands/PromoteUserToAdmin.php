@@ -19,7 +19,7 @@ class PromoteUserToAdmin extends Command
 
     public function handle(): int
     {
-        $user = User::query()->where('email', $this->argument('email'))->first();
+        $user = User::findByEmail((string) $this->argument('email'));
 
         if ($user === null) {
             $this->components->error('No user found with that e-mail.');

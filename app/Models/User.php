@@ -18,7 +18,7 @@ use SensitiveParameter;
 
 /**
  * `role` is intentionally not fillable: privilege changes must go through
- * an explicit call (see promoteToAdmin / the user:promote command), never
+ * an explicit call (see promoteToAdmin and demoteToCustomer, used by the user:* commands), never
  * through request data.
  *
  * @property Role $role
@@ -86,5 +86,16 @@ class User extends Authenticatable
     public function promoteToAdmin(): void
     {
         $this->forceFill(['role' => Role::Admin])->save();
+    }
+
+    public function demoteToCustomer(): void
+    {
+        $this->forceFill(['role' => Role::Customer])->save();
+    }
+
+    /** As typed on a terminal: any case, spaces around. */
+    public static function findByEmail(string $email): ?self
+    {
+        return self::query()->whereRaw('lower(email) = ?', [mb_strtolower(trim($email))])->first();
     }
 }
