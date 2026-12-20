@@ -83,7 +83,7 @@ class NewsletterComposer extends Component
         return view('livewire.admin.newsletter.newsletter-composer', [
             'subscribers' => NewsletterSubscriber::query()->active()->count(),
             'issues' => $issues,
-            'missing' => $last === null ? 0 : NewsletterSubscriber::query()->missing($last)->count(),
+            'withoutCopy' => $last === null ? 0 : NewsletterSubscriber::query()->missing($last)->count(),
         ]);
     }
 

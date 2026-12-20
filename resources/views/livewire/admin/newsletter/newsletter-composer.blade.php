@@ -29,8 +29,8 @@
     </form>
 
     <h2>Enviadas</h2>
-    @if ($missing > 0)
-        <p>{{ $missing === 1 ? 'Falta 1 pessoa' : "Faltam {$missing} pessoas" }} na última newsletter: o envio ainda está em curso ou os e-mails não saíram.
+    @if ($withoutCopy > 0)
+        <p>{{ $withoutCopy === 1 ? 'Falta 1 pessoa' : "Faltam {$withoutCopy} pessoas" }} na última newsletter: o envio ainda está em curso ou os e-mails não saíram.
             <button type="button" class="cart-remove" wire:click="resume" wire:loading.attr="disabled">Continuar envio</button></p>
     @endif
     <div class="table-scroll">
