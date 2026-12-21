@@ -3,6 +3,7 @@
 namespace App\Livewire\Admin\Categories;
 
 use App\Livewire\Concerns\ForgetsErrorsOfEditedFields;
+use App\Livewire\Concerns\ShowsFeedback;
 use App\Models\Category;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Gate;
@@ -17,16 +18,12 @@ use Livewire\Component;
  */
 class CategoryManager extends Component
 {
-    use ForgetsErrorsOfEditedFields;
+    use ForgetsErrorsOfEditedFields, ShowsFeedback;
 
     #[Locked]
     public ?int $editingId = null;
 
     public string $name = '';
-
-    public string $notice = '';
-
-    public string $problem = '';
 
     public function mount(): void
     {
@@ -68,7 +65,7 @@ class CategoryManager extends Component
 
         $done = $this->editingId === null ? "Categoria \"{$category->name}\" criada." : "Categoria \"{$category->name}\" atualizada.";
         $this->startOver();
-        $this->notice = $done;
+        $this->say($done);
     }
 
     public function toggleActive(int $categoryId): void
@@ -78,10 +75,9 @@ class CategoryManager extends Component
         $category = Category::query()->findOrFail($categoryId);
         $category->update(['is_active' => ! $category->is_active]);
 
-        $this->problem = '';
-        $this->notice = $category->is_active
+        $this->say($category->is_active
             ? "Categoria \"{$category->name}\" visível na loja."
-            : "Categoria \"{$category->name}\" escondida. Os produtos dela também saem da loja.";
+            : "Categoria \"{$category->name}\" escondida. Os produtos dela também saem da loja.");
     }
 
     public function delete(int $categoryId): void
@@ -91,8 +87,7 @@ class CategoryManager extends Component
         $category = Category::query()->findOrFail($categoryId);
 
         if ($category->products()->withTrashed()->exists()) {
-            $this->notice = '';
-            $this->problem = "\"{$category->name}\" tem produtos (os removidos também contam) e não pode ser removida. Para tirá-la da loja, use Esconder.";
+            $this->complain("\"{$category->name}\" tem produtos (os removidos também contam) e não pode ser removida. Para tirá-la da loja, use Esconder.");
 
             return;
         }
@@ -100,7 +95,7 @@ class CategoryManager extends Component
         $category->delete();
 
         $this->startOver();
-        $this->notice = "Categoria \"{$category->name}\" removida.";
+        $this->say("Categoria \"{$category->name}\" removida.");
     }
 
     public function render(): View

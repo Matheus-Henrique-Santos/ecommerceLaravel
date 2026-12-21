@@ -26,6 +26,8 @@ x-app: &app
     # (which does not go through the entrypoint) has it too. Anywhere else, set
     # APP_KEY in the environment (php artisan key:generate --show).
     APP_KEY: ${APP_KEY:-base64:e+hL6+XQDVykRURCNXZqaJFSHDgRxXmDxGg0oecpHhk=}
+    # Signs the e-mails; the .env of the machine is not in the image.
+    APP_NAME: Furniture
     APP_ENV: local
     APP_DEBUG: "true"
     APP_URL: http://localhost:${APP_PORT:-8050}

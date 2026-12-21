@@ -170,3 +170,26 @@ it('keeps the promise of one a week, and does not send to nobody', function () {
     $compose()->assertSee('Newsletter a caminho dos inscritos.');
     expect(NewsletterIssue::count())->toBe(2);
 });
+
+it('says before the writing when the next one can go out, and offers only the test until then', function () {
+    $page = fn () => Livewire::actingAs($this->admin)->test(NewsletterComposer::class);
+
+    $page()->assertSee('Ninguém está inscrito na newsletter ainda.')->assertDontSee('Enviar aos inscritos')->assertSee('Enviar teste para mim');
+
+    subscribe('ana@example.com');
+    $page()->assertSee('Enviar aos inscritos')
+        ->set('subject', 'Ofertas da semana')
+        ->set('body', 'Chegaram sofás novos com frete grátis.')
+        ->call('send')
+        ->assertDispatched('newsletter-sent');
+
+    $page()->assertSee('A próxima pode sair a partir de')->assertDontSee('Enviar aos inscritos');
+});
+
+it('signs the e-mails as the store, in Portuguese', function () {
+    $html = (string) (new NewsletterPublished('Ofertas', 'Sofás novos.', subscribe('ana@example.com')))->toMail(new AnonymousNotifiable)->render();
+
+    expect($html)->toContain('newsletter da '.config('app.name'))
+        ->toContain('Todos os direitos reservados.')
+        ->not->toContain('All rights reserved.');
+});

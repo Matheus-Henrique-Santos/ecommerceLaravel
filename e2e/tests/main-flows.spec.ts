@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { artisan, DEV_LOGIN, ensureStock, expectFocusedError, expectLayoutIntact, expectNoError, expectNoServerError, shot, signIn, uniqueSuffix } from './helpers';
+import { artisan, DEV_LOGIN, ensureStock, expectFocusedError, expectLayoutIntact, expectNoError, expectNoServerError, shot, shotOfMail, signIn, uniqueSuffix, waitForMail } from './helpers';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -226,7 +226,7 @@ test('the back office ships, delivers, cancels and refunds orders', async ({ pag
     await expect(page.getByText(/Reembolsado em \d/)).toBeVisible();
 });
 
-test('an admin handles categories and coupons and writes the newsletter', async ({ page }, info) => {
+test('an admin handles categories and coupons and writes the newsletter', async ({ page, request }, info) => {
     const suffix = uniqueSuffix().toUpperCase();
     const done = (text: string) => page.getByRole('status').filter({ hasText: text });
     const accept = () => page.once('dialog', (dialog) => void dialog.accept());
@@ -277,8 +277,17 @@ test('an admin handles categories and coupons and writes the newsletter', async 
     await page.getByLabel('Texto').fill('Chegaram **sofás novos**, com frete por nossa conta nesta semana.');
     await page.getByRole('button', { name: 'Enviar teste para mim' }).click();
     await expect(done('Teste enviado para')).toBeFocused();
+    // The same answer again takes the focus again.
+    await page.getByRole('button', { name: 'Enviar teste para mim' }).click();
+    await expect(done('Teste enviado para')).toBeFocused();
     await expectLayoutIntact(page);
     await shot(page, info, '11i-admin-newsletter');
+    await shotOfMail(page, info, await waitForMail(request, `subject:"Ofertas ${suffix}"`), '11j-mail-newsletter');
+
+    // What was written survives a reload (or an expired session).
+    await page.reload();
+    await expect(page.getByLabel('Assunto')).toHaveValue(`Ofertas ${suffix}`);
+    await expect(page.getByLabel('Texto')).toHaveValue(/sofás novos/);
 });
 
 test('wrong password is refused with a message next to the field', async ({ page }, info) => {
@@ -346,6 +355,18 @@ test('storefront, cart and back office on a phone @mobile', async ({ page }, inf
     await expect(page.getByRole('heading', { name: 'Próximo passo' })).toBeVisible();
     await expectLayoutIntact(page);
     await shot(page, info, '17-admin-order');
+    // One still waiting to be shipped, with its form.
+    await page.goto('/admin/pedidos?situacao=paid');
+    await page.locator('.cart-table tbody a').first().click();
+    await expect(page.getByRole('button', { name: 'Marcar como enviado' })).toBeVisible();
+    await expectLayoutIntact(page);
+    await shot(page, info, '17b-admin-order-to-ship');
+
+    await page.goto('/admin/newsletter');
+    await expectLayoutIntact(page);
+    const sendTest = page.getByRole('button', { name: 'Enviar teste para mim' });
+    expect((await sendTest.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+    await shot(page, info, '17c-admin-newsletter');
 
     await page.goto('/admin/cupons');
     await expectLayoutIntact(page);

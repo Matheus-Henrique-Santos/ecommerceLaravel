@@ -4,6 +4,7 @@ namespace App\Livewire\Admin\Orders;
 
 use App\Enums\OrderStatus;
 use App\Livewire\Concerns\ForgetsErrorsOfEditedFields;
+use App\Livewire\Concerns\ShowsFeedback;
 use App\Models\Order;
 use App\Orders\CancelOrder;
 use App\Orders\DeliverOrder;
@@ -27,7 +28,7 @@ use Livewire\Component;
  */
 class OrderPanel extends Component
 {
-    use ForgetsErrorsOfEditedFields;
+    use ForgetsErrorsOfEditedFields, ShowsFeedback;
 
     /** An order adds up to much more than the price of one product. */
     private const MAX_REFUND_CENTS = 99_999_999_999;
@@ -46,10 +47,6 @@ class OrderPanel extends Component
     /** An amount other than the one received, typed once and waiting to be confirmed. */
     #[Locked]
     public ?int $unusualRefundCents = null;
-
-    public string $notice = '';
-
-    public string $problem = '';
 
     public function mount(Order $order): void
     {
@@ -134,13 +131,13 @@ class OrderPanel extends Component
     {
         Gate::authorize('manage', $this->order);
 
-        $this->notice = $this->problem = '';
+        $this->reset('notice', 'problem');
 
         try {
             $action();
-            $this->notice = $done;
+            $this->say($done);
         } catch (InvalidOrderTransition|RefundNotDue $e) {
-            $this->problem = $e->getMessage().' O pedido foi alterado em outra tela; confira a situação atual.';
+            $this->complain($e->getMessage().' O pedido foi alterado em outra tela; confira a situação atual.');
         }
 
         $this->show($this->order->fresh() ?? $this->order);

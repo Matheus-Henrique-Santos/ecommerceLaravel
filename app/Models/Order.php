@@ -181,6 +181,12 @@ class Order extends Model
         return $at->copy()->timezone(BusinessDays::TIMEZONE)->format('d/m/Y H:i');
     }
 
+    /** The last moment to give up the purchase: seven days after the day of the delivery, in the store's time. */
+    public function withdrawalDeadline(): ?Carbon
+    {
+        return $this->delivered_at?->copy()->timezone(BusinessDays::TIMEZONE)->addDays(7)->endOfDay();
+    }
+
     /**
      * Human friendly, non-sequential identifier used in URLs and e-mails, so
      * order ids (and sales volume) are never exposed.

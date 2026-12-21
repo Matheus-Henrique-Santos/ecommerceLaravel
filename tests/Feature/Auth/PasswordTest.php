@@ -200,3 +200,12 @@ it('renews "keep me connected" in the browser that changed the password', functi
         ? expect((string) $changed->getCookie($cookie)?->getValue())->toContain((string) $this->user->fresh()->remember_token)
         : $changed->assertCookieMissing($cookie);
 })->with(['with it' => true, 'without it' => false]);
+
+it('tells the rules of a new password before it is typed', function (string $path) {
+    $user = str_starts_with($path, '/conta') ? User::factory()->create() : null;
+
+    ($user === null ? $this : $this->actingAs($user))->get($path)
+        ->assertOk()
+        ->assertSee('Pelo menos 8 caracteres, com letras e números.')
+        ->assertSee('aria-describedby="password-hint', false);
+})->with(['/cadastro', '/redefinir-senha/qualquer?email=ana@example.com', '/conta/senha']);

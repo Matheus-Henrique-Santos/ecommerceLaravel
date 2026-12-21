@@ -3,6 +3,7 @@
 namespace App\Livewire\Admin\Newsletter;
 
 use App\Jobs\DeliverNewsletter;
+use App\Livewire\Concerns\ShowsFeedback;
 use App\Models\NewsletterIssue;
 use App\Models\NewsletterSubscriber;
 use App\Models\User;
@@ -19,15 +20,13 @@ use Livewire\Component;
  */
 class NewsletterComposer extends Component
 {
+    use ShowsFeedback;
+
     public const HISTORY = 10;
 
     public string $subject = '';
 
     public string $body = '';
-
-    public string $notice = '';
-
-    public string $problem = '';
 
     public function mount(): void
     {
@@ -44,7 +43,7 @@ class NewsletterComposer extends Component
         $author = $this->check();
         $author->notify(new NewsletterPublished($this->subject, $this->body));
 
-        $this->notice = "Teste enviado para {$author->email}.";
+        $this->say("Teste enviado para {$author->email}.");
     }
 
     public function send(SendNewsletter $sendNewsletter): void
@@ -54,13 +53,14 @@ class NewsletterComposer extends Component
         try {
             $sendNewsletter($this->subject, $this->body, $author);
         } catch (NewsletterNotDue $notDue) {
-            $this->problem = $notDue->getMessage();
+            $this->complain($notDue->getMessage());
 
             return;
         }
 
         $this->reset('subject', 'body');
-        $this->notice = 'Newsletter a caminho dos inscritos.';
+        $this->dispatch('newsletter-sent');
+        $this->say('Newsletter a caminho dos inscritos.');
     }
 
     /** Queues again whoever of the last issue is still without a copy; nobody gets two. */
@@ -72,10 +72,10 @@ class NewsletterComposer extends Component
         $issue = NewsletterIssue::query()->latest('sent_at')->firstOrFail();
         DeliverNewsletter::dispatch($issue);
 
-        $this->notice = "Envio de \"{$issue->subject}\" retomado.";
+        $this->say("Envio de \"{$issue->subject}\" retomado.");
     }
 
-    public function render(): View
+    public function render(SendNewsletter $sendNewsletter): View
     {
         $issues = NewsletterIssue::query()->withCount('recipients')->latest('sent_at')->limit(self::HISTORY)->get();
         $last = $issues->first();
@@ -83,6 +83,7 @@ class NewsletterComposer extends Component
         return view('livewire.admin.newsletter.newsletter-composer', [
             'subscribers' => NewsletterSubscriber::query()->active()->count(),
             'issues' => $issues,
+            'refusal' => $sendNewsletter->refusal(),
             'withoutCopy' => $last === null ? 0 : NewsletterSubscriber::query()->missing($last)->count(),
         ]);
     }

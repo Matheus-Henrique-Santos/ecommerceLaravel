@@ -26,15 +26,10 @@ final class SendNewsletter
     {
         // Two clicks, or two admins, at the same time: the second one finds the first issue.
         return Cache::lock('newsletter-send', 10)->block(5, function () use ($subject, $body, $author): NewsletterIssue {
-            $next = $this->nextAllowedAt();
+            $refusal = $this->refusal();
 
-            if ($next?->isFuture()) {
-                throw new NewsletterNotDue('O rodapé da loja promete no máximo uma newsletter por semana. A próxima pode sair a partir de '
-                    .$next->timezone(BusinessDays::TIMEZONE)->format('d/m/Y \à\s H:i').'.');
-            }
-
-            if (NewsletterSubscriber::query()->active()->doesntExist()) {
-                throw new NewsletterNotDue('Ninguém está inscrito na newsletter ainda.');
+            if ($refusal !== null) {
+                throw new NewsletterNotDue($refusal);
             }
 
             // Together: an issue that counts for the week always has its delivery queued.
@@ -51,6 +46,19 @@ final class SendNewsletter
                 return $issue;
             });
         });
+    }
+
+    /** Why an issue cannot go out now, for the screen to say it before anyone writes one. */
+    public function refusal(): ?string
+    {
+        $next = $this->nextAllowedAt();
+
+        return match (true) {
+            $next?->isFuture() === true => 'O rodapé da loja promete no máximo uma newsletter por semana. A próxima pode sair a partir de '
+                .$next->timezone(BusinessDays::TIMEZONE)->format('d/m/Y \à\s H:i').'.',
+            NewsletterSubscriber::query()->active()->doesntExist() => 'Ninguém está inscrito na newsletter ainda.',
+            default => null,
+        };
     }
 
     private function nextAllowedAt(): ?Carbon
