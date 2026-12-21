@@ -11,9 +11,13 @@
         </select>
     </div>
 
-    @if ($orders->isEmpty())
-        <p>Nenhum pedido encontrado.</p>
-    @else
+    <p role="status">{{ match (true) {
+        $orders->total() === 0 => 'Nenhum pedido encontrado.',
+        $orders->total() === 1 => '1 pedido encontrado.',
+        default => "{$orders->total()} pedidos encontrados.",
+    } }}</p>
+
+    @if ($orders->isNotEmpty())
         <div class="table-scroll">
         <table class="cart-table">
             <thead>

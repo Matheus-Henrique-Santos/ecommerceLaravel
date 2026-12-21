@@ -627,5 +627,6 @@ main input[aria-invalid="true"], main select[aria-invalid="true"], main textarea
 @media (max-width: 640px) {
   .admin-manager .admin-actions { justify-content: flex-end; gap: 16px; }
   .admin-manager .admin-actions button { min-height: 44px; }
+  .admin-form button.cart-remove, .admin-manager .cart-remove { min-height: 44px; }
   .admin-manager td[data-label] > span:not(.admin-status) { text-align: right; }
 }

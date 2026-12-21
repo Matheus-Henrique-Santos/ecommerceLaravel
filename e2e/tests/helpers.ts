@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import AxeBuilder from '@axe-core/playwright';
-import { expect, type Locator, type Page, type TestInfo } from '@playwright/test';
+import { expect, type APIRequestContext, type Locator, type Page, type TestInfo } from '@playwright/test';
 
 export const DEV_LOGIN = { username: 'Matheus', password: '123' };
 
@@ -10,15 +10,15 @@ export const DEV_LOGIN = { username: 'Matheus', password: '123' };
  * copy, printed into the job log for review.
  *
  * Every screen captured is also checked for accessibility, in the state it is in (errors
- * on display included).
+ * on display included). `audit: false` is for pages of other applications (Mailpit).
  */
-export async function shot(page: Page, info: TestInfo, name: string): Promise<void> {
+export async function shot(page: Page, info: TestInfo, name: string, { audit = true } = {}): Promise<void> {
     const file = `${info.project.name}-${name}`;
     await page.screenshot({ path: `${process.env.SHOTS_DIR ?? 'screenshots'}/${file}.png`, fullPage: true });
     if (process.env.REVIEW_DIR) {
         await page.screenshot({ path: `${process.env.REVIEW_DIR}/${file}.jpg`, fullPage: true, type: 'jpeg', quality: 45 });
     }
-    await expectAccessible(page, name);
+    if (audit) await expectAccessible(page, name);
 }
 
 /**
@@ -82,6 +82,42 @@ export async function ensureStock(page: Page, sku: string, minimum: number, rest
     await page.getByRole('button', { name: 'Salvar' }).click();
     await expect(page).toHaveURL(/\/admin\/produtos$/);
     expect(await stock()).toBe(restockTo);
+}
+
+// Mailpit of the compose stack (MAILPIT_PORT in .env); the queue worker delivers the e-mails there.
+export const MAILPIT = process.env.MAILPIT_URL ?? 'http://localhost:8075';
+
+export type MailpitMessage = { ID: string; Subject: string };
+
+/** Waits for the queue worker to deliver a message matching the Mailpit search query. */
+export async function waitForMail(request: APIRequestContext, query: string): Promise<MailpitMessage> {
+    let found: MailpitMessage | undefined;
+    await expect
+        .poll(
+            async () => {
+                const response = await request.get(`${MAILPIT}/api/v1/search`, { params: { query } });
+                const body = (await response.json()) as { messages?: MailpitMessage[] };
+                found = body.messages?.[0];
+                return found !== undefined;
+            },
+            { timeout: 30_000, message: `e-mail "${query}" in Mailpit` },
+        )
+        .toBe(true);
+    return found as MailpitMessage;
+}
+
+/**
+ * The e-mail as the customer sees it, signed by the store. Not checked for accessibility:
+ * the frame around the message is Mailpit's, not ours.
+ */
+export async function shotOfMail(page: Page, info: TestInfo, message: MailpitMessage, name: string): Promise<void> {
+    const mail = await page.context().newPage();
+    await mail.goto(`${MAILPIT}/view/${message.ID}.html`);
+    await expect(mail.locator('body')).toContainText('Furniture');
+    await expect(mail.locator('body')).toContainText('Todos os direitos reservados.');
+    await expect(mail.locator('body')).not.toContainText('Laravel');
+    await shot(mail, info, name, { audit: false });
+    await mail.close();
 }
 
 export function uniqueSuffix(): string {

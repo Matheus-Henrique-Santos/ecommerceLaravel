@@ -26,8 +26,9 @@
 
         <label>
             Nova senha
-            <input type="password" name="password" @error('password') aria-invalid="true" aria-describedby="change-password-error" @enderror required autocomplete="new-password">
+            <input type="password" name="password" aria-describedby="password-hint @error('password') change-password-error @enderror" @error('password') aria-invalid="true" @enderror required autocomplete="new-password">
         </label>
+        @include('auth.partials.password-hint')
         @error('password') <p class="form-error" id="change-password-error">{{ $message }}</p> @enderror
 
         <label>

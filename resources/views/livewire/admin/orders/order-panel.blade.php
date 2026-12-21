@@ -3,12 +3,7 @@
 @use('App\Models\Order')
 @php($payment = $order->payment)
 <div class="admin-order">
-    {{-- The button that was pressed may be gone after the action, so the focus goes to the result. --}}
-    @if ($notice !== '')
-        <p class="admin-notice" role="status" tabindex="-1" wire:key="notice-{{ md5($notice) }}" x-data x-init="$el.focus()">{{ $notice }}</p>
-    @elseif ($problem !== '')
-        <p class="checkout-alert" role="alert" tabindex="-1" wire:key="problem-{{ md5($problem) }}" x-data x-init="$el.focus()">{{ $problem }}</p>
-    @endif
+    @include('livewire.admin.partials.feedback')
 
     <p>
         <span class="order-status is-{{ $order->status->value }}">{{ $order->status->label() }}</span>
@@ -53,7 +48,7 @@
             </form>
             <p>Confirme quando o cliente receber: o prazo de desistência de 7 dias conta a partir dessa data.</p>
             <div class="boleto-actions">
-                <button type="button" class="admin-button" wire:click="deliver" wire:loading.attr="disabled" wire:confirm="Confirmar que o cliente recebeu o pedido?">Marcar como entregue</button>
+                <button type="button" class="admin-button" wire:click="deliver" wire:loading.attr="disabled" wire:confirm="Confirmar que o cliente recebeu o pedido? Não dá para desfazer.">Marcar como entregue</button>
             </div>
         @elseif ($order->isRefundPending())
             <p>O pedido foi cancelado, mas o pagamento entrou. Devolva <strong>{{ ($received ?? $payment->amount())->format() }}</strong> ao cliente fora da loja (a loja não movimenta dinheiro) e registre aqui. Confira no extrato o valor creditado: um boleto pago com atraso inclui multa e juros.</p>
@@ -74,6 +69,8 @@
             </p>
         @elseif ($order->status === OrderStatus::Pending)
             <p>Aguardando a confirmação do pagamento. Sem ela, o pedido é cancelado sozinho no fim do prazo.</p>
+        @elseif ($order->withdrawalDeadline()?->isFuture())
+            <p>O cliente pode desistir da compra até <strong>{{ $order->withdrawalDeadline()->format('d/m/Y') }}</strong>. A devolução ainda não é registrada por aqui: combine com ele e devolva o valor fora da loja.</p>
         @else
             <p>Nada a fazer neste pedido.</p>
         @endif

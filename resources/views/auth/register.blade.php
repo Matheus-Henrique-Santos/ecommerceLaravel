@@ -23,8 +23,9 @@
 
         <label>
             Senha
-            <input type="password" name="password" @error('password') aria-invalid="true" aria-describedby="register-password-error" @enderror required autocomplete="new-password">
+            <input type="password" name="password" aria-describedby="password-hint @error('password') register-password-error @enderror" @error('password') aria-invalid="true" @enderror required autocomplete="new-password">
         </label>
+        @include('auth.partials.password-hint')
         @error('password') <p class="form-error" id="register-password-error">{{ $message }}</p> @enderror
 
         <label>

@@ -165,3 +165,14 @@ it('checks the permission again on every action', function (string $action, bool
 
     expect(Coupon::query()->where('is_active', true)->pluck('code')->all())->toBe(['ANTES']);
 })->with([['save', false], ['edit', true], ['toggleActive', true], ['delete', true]]);
+
+it('does not say that an ended coupon is on when it is switched on', function () {
+    $ended = Coupon::factory()->create(['code' => 'PASSADO', 'is_active' => false, 'expires_at' => now()->subDay()]);
+    $running = Coupon::factory()->create(['code' => 'VALENDO', 'is_active' => false]);
+
+    Livewire::actingAs($this->admin)->test(CouponManager::class)
+        ->call('toggleActive', $ended->id)
+        ->assertSee('Cupom PASSADO ligado, mas segue vencido: edite para valer de novo.')
+        ->call('toggleActive', $running->id)
+        ->assertSee('Cupom VALENDO ligado.');
+});

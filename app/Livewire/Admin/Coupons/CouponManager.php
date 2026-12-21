@@ -3,6 +3,7 @@
 namespace App\Livewire\Admin\Coupons;
 
 use App\Enums\CouponType;
+use App\Livewire\Concerns\ShowsFeedback;
 use App\Livewire\Forms\CouponForm;
 use App\Models\Coupon;
 use Illuminate\Contracts\View\View;
@@ -17,15 +18,11 @@ use Livewire\WithPagination;
  */
 class CouponManager extends Component
 {
-    use WithPagination;
+    use ShowsFeedback, WithPagination;
 
     public const PER_PAGE = 20;
 
     public CouponForm $form;
-
-    public string $notice = '';
-
-    public string $problem = '';
 
     public function mount(): void
     {
@@ -67,7 +64,7 @@ class CouponManager extends Component
         $coupon = $this->form->persist();
 
         $this->startOver();
-        $this->notice = $coupon->wasRecentlyCreated ? "Cupom {$coupon->code} criado." : "Cupom {$coupon->code} atualizado.";
+        $this->say($coupon->wasRecentlyCreated ? "Cupom {$coupon->code} criado." : "Cupom {$coupon->code} atualizado.");
     }
 
     public function toggleActive(int $couponId): void
@@ -77,8 +74,12 @@ class CouponManager extends Component
         $coupon = Coupon::query()->findOrFail($couponId);
         $coupon->update(['is_active' => ! $coupon->is_active]);
 
-        $this->problem = '';
-        $this->notice = $coupon->is_active ? "Cupom {$coupon->code} ligado." : "Cupom {$coupon->code} desligado.";
+        // Switched on, a coupon may still be refused at checkout: the message says what the list shows.
+        $this->say("Cupom {$coupon->code} ".match ($situation = $coupon->situation()) {
+            'Ligado', 'Desligado' => mb_strtolower($situation).'.',
+            'Agendado' => 'ligado. Ele passa a valer no primeiro dia.',
+            default => 'ligado, mas segue '.mb_strtolower($situation).': edite para valer de novo.',
+        });
     }
 
     public function delete(int $couponId): void
@@ -88,8 +89,7 @@ class CouponManager extends Component
         $coupon = Coupon::query()->findOrFail($couponId);
 
         if ($coupon->orders()->exists()) {
-            $this->notice = '';
-            $this->problem = "O cupom {$coupon->code} já foi usado em pedidos e não pode ser removido. Desligue-o para ninguém mais usar.";
+            $this->complain("O cupom {$coupon->code} já foi usado em pedidos e não pode ser removido. Desligue-o para ninguém mais usar.");
 
             return;
         }
@@ -97,7 +97,7 @@ class CouponManager extends Component
         $coupon->delete();
 
         $this->startOver();
-        $this->notice = "Cupom {$coupon->code} removido.";
+        $this->say("Cupom {$coupon->code} removido.");
     }
 
     public function render(): View

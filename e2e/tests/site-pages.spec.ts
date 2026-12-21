@@ -1,27 +1,5 @@
-import { expect, test, type APIRequestContext } from '@playwright/test';
-import { expectFocusedError, signIn, expectLayoutIntact, expectNoServerError, shot, uniqueSuffix } from './helpers';
-
-// Mailpit of the compose stack (MAILPIT_PORT in .env); the queue worker delivers the e-mails there.
-const MAILPIT = process.env.MAILPIT_URL ?? 'http://localhost:8075';
-
-type MailpitMessage = { ID: string; Subject: string };
-
-/** Waits for the queue worker to deliver a message matching the Mailpit search query. */
-async function waitForMail(request: APIRequestContext, query: string): Promise<MailpitMessage> {
-    let found: MailpitMessage | undefined;
-    await expect
-        .poll(
-            async () => {
-                const response = await request.get(`${MAILPIT}/api/v1/search`, { params: { query } });
-                const body = (await response.json()) as { messages?: MailpitMessage[] };
-                found = body.messages?.[0];
-                return found !== undefined;
-            },
-            { timeout: 30_000, message: `e-mail "${query}" in Mailpit` },
-        )
-        .toBe(true);
-    return found as MailpitMessage;
-}
+import { expect, test } from '@playwright/test';
+import { expectFocusedError, signIn, expectLayoutIntact, expectNoServerError, MAILPIT, shot, shotOfMail, uniqueSuffix, waitForMail } from './helpers';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -98,6 +76,7 @@ test('a customer who forgot the password makes a new one, and changing it signs 
 
     const message = await waitForMail(request, `to:"${email}" subject:"nova senha"`);
     const html = (await (await request.get(`${MAILPIT}/api/v1/message/${message.ID}`)).json()).HTML as string;
+    await shotOfMail(page, info, message, '28b-mail-reset-password');
     const link = html.match(/href="([^"]*\/redefinir-senha\/[^"]+)"/)?.[1];
     expect(link, 'reset link in the e-mail').toBeTruthy();
     const reset = new URL(link!.replaceAll('&amp;', '&'));
@@ -178,9 +157,12 @@ test('unknown pages show the store 404 with a way back to the catalog', async ({
     await expect(page).toHaveURL(/\/shop$/);
 });
 
-test('about, contact, footer and 404 fit a phone @mobile', async ({ page }, info) => {
+test('about, contact, password, sign up and 404 pages fit a phone @mobile', async ({ page }, info) => {
     for (const [path, heading, name] of [
         ['/sobre-nos', 'Sobre a Furniture', 'about'],
+        ['/esqueci-minha-senha', 'Esqueci minha senha', 'forgot-password'],
+        ['/redefinir-senha/qualquer', 'Criar nova senha', 'reset-password'],
+        ['/cadastro', 'Criar conta', 'register'],
         ['/contato', 'Fale com a gente', 'contact'],
         ['/pagina-que-nao-existe', 'Página não encontrada', 'not-found'],
     ]) {

@@ -1,11 +1,7 @@
 @use('App\Calendar\BusinessDays')
 @use('App\Enums\CouponType')
 <section class="admin-manager">
-    @if ($notice !== '')
-        <p class="admin-notice" role="status" tabindex="-1" wire:key="notice-{{ md5($notice) }}" x-data x-init="$el.focus()">{{ $notice }}</p>
-    @elseif ($problem !== '')
-        <p class="checkout-alert" role="alert" tabindex="-1" wire:key="problem-{{ md5($problem) }}" x-data x-init="$el.focus()">{{ $problem }}</p>
-    @endif
+    @include('livewire.admin.partials.feedback')
 
     <form wire:submit="save" class="admin-form" novalidate>
         <h2>{{ $form->couponId === null ? 'Novo cupom' : 'Editar cupom' }}</h2>

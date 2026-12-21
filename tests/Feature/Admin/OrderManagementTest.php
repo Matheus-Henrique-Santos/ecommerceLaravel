@@ -123,9 +123,15 @@ it('ships and delivers a paid order, and the customer follows it', function () {
     $this->actingAs($order->user)->get(route('orders.show', $order))->assertSee('AA123456785BR')->assertSee('Enviado em');
 
     Livewire::actingAs($this->admin);
-    $panel->call('deliver')->assertSee('Entrega registrada.')->assertSee('Nada a fazer neste pedido.');
+    $this->travelTo('2026-12-21 01:30:00'); // still the 20th at the store
+    $panel->call('deliver')->assertSee('Entrega registrada.')->assertSee('desistir da compra até')->assertSee('27/12/2026');
 
     expect($order->fresh())->status->toBe(OrderStatus::Delivered)->delivered_at->not->toBeNull();
+
+    $this->travelTo('2026-12-28 02:59:00');
+    $panel->call('$refresh')->assertSee('27/12/2026');
+    $this->travelTo('2026-12-28 03:01:00');
+    $panel->call('$refresh')->assertDontSee('desistir da compra')->assertSee('Nada a fazer neste pedido.');
 });
 
 it('refuses a tracking code the column cannot hold', function () {
@@ -279,4 +285,33 @@ it('lets the tracking code be added or fixed until the delivery', function () {
 
     $panel->call('deliver')->set('trackingCode', 'CC1BR')->call('correctTrackingCode')->assertSee('O pedido agora está "Entregue".');
     expect($order->fresh()->tracking_code)->toBe('BB1BR');
+});
+
+it('answers the same action twice with a new message to be focused and announced', function () {
+    $order = paidOrder();
+
+    Livewire::actingAs($this->admin)->test(OrderPanel::class, ['order' => $order])
+        ->call('ship')
+        ->assertSeeHtml('wire:key="feedback-1"')
+        ->set('trackingCode', 'AA123456785BR')
+        ->call('correctTrackingCode')
+        ->assertSeeHtml('wire:key="feedback-2"')
+        // Another request of the page is not a new answer: the focus stays where it is.
+        ->call('$refresh')
+        ->assertSeeHtml('wire:key="feedback-2"')
+        ->call('correctTrackingCode')
+        ->assertSee('Código de rastreio atualizado.')
+        ->assertSeeHtml('wire:key="feedback-3"');
+});
+
+it('says how many orders were found', function () {
+    $order = paidOrder();
+    paidOrder();
+
+    Livewire::actingAs($this->admin)->test(OrderTable::class)
+        ->assertSee('2 pedidos encontrados.')
+        ->set('search', $order->number)
+        ->assertSee('1 pedido encontrado.')
+        ->set('search', 'nada disso')
+        ->assertSee('Nenhum pedido encontrado.');
 });

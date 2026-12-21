@@ -1,13 +1,12 @@
 @use('App\Calendar\BusinessDays')
 <section class="admin-manager">
-    @if ($notice !== '')
-        <p class="admin-notice" role="status" tabindex="-1" wire:key="notice-{{ md5($notice) }}" x-data x-init="$el.focus()">{{ $notice }}</p>
-    @elseif ($problem !== '')
-        <p class="checkout-alert" role="alert" tabindex="-1" wire:key="problem-{{ md5($problem) }}" x-data x-init="$el.focus()">{{ $problem }}</p>
-    @endif
+    @include('livewire.admin.partials.feedback')
 
-    <form wire:submit="send" wire:confirm="Enviar para {{ $subscribers }} {{ $subscribers === 1 ? 'inscrito' : 'inscritos' }}? Não dá para desfazer." class="admin-form" novalidate>
+    <form wire:submit="send" wire:confirm="Enviar para {{ $subscribers }} {{ $subscribers === 1 ? 'inscrito' : 'inscritos' }}? Não dá para desfazer." class="admin-form" novalidate x-data="newsletterDraft" x-on:input="keep" x-on:newsletter-sent.window="forget">
         <p>{{ $subscribers }} {{ $subscribers === 1 ? 'pessoa inscrita' : 'pessoas inscritas' }}. No máximo uma newsletter por semana, como o rodapé da loja promete.</p>
+        @if ($refusal !== null)
+            <p>{{ $refusal }} Você já pode escrever e mandar o teste: o rascunho fica guardado neste navegador.</p>
+        @endif
 
         <label>
             Assunto
@@ -19,11 +18,13 @@
             Texto
             <textarea wire:model="body" rows="12" required aria-describedby="newsletter-body-hint @error('body') newsletter-body-error @enderror" @error('body') aria-invalid="true" @enderror></textarea>
         </label>
-        <p id="newsletter-body-hint">Aceita Markdown: **negrito**, [texto](https://endereço), listas com hífen. O link para cancelar a inscrição entra sozinho.</p>
+        <p id="newsletter-body-hint">Aceita Markdown: **negrito**, [texto](https://endereço), listas com hífen. Uma linha em branco separa os parágrafos. O link para cancelar a inscrição entra sozinho.</p>
         @error('body') <p class="form-error" id="newsletter-body-error">{{ $message }}</p> @enderror
 
         <div class="admin-form-actions">
-            <button type="submit" wire:loading.attr="disabled">Enviar aos inscritos</button>
+            @if ($refusal === null)
+                <button type="submit" wire:loading.attr="disabled">Enviar aos inscritos</button>
+            @endif
             <button type="button" class="cart-remove" wire:click="sendTest" wire:loading.attr="disabled" data-validates>Enviar teste para mim</button>
         </div>
     </form>

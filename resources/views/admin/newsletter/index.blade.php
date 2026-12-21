@@ -10,6 +10,7 @@
 
     <h1>Newsletter</h1>
 
+    <script src="{{ asset('js/newsletter-draft.js') }}"></script>
     <livewire:admin.newsletter.newsletter-composer />
 </main>
 @endsection
