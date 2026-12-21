@@ -1,9 +1,9 @@
 import { expect, test } from '@playwright/test';
-import { expectFocusedError, signIn, expectLayoutIntact, expectNoServerError, MAILPIT, shot, shotOfMail, uniqueSuffix, waitForMail } from './helpers';
+import { expectFocusedError, signIn, expectLayoutIntact, expectNoServerError, MAILPIT, shot, shotOfMail, uniqueSuffix, waitForMail, video } from './helpers';
 
 test.describe.configure({ mode: 'serial' });
 
-test('about page explains the store and the footer help links jump to its sections', async ({ page }, info) => {
+test('about page explains the store and the footer help links jump to its sections', video('sobre-a-loja'), async ({ page }, info) => {
     await page.goto('/sobre-nos');
     await expect(page.getByRole('heading', { level: 1, name: 'Sobre a Furniture' })).toBeVisible();
     await expect(page.getByRole('main')).toContainText('loja de demonstração');
@@ -16,7 +16,7 @@ test('about page explains the store and the footer help links jump to its sectio
     await expect(page.getByRole('heading', { name: 'Trocas e devoluções' })).toBeInViewport();
 });
 
-test('a visitor subscribes to the newsletter in the footer and unsubscribes from the e-mail link', async ({ page, request }, info) => {
+test('a visitor subscribes to the newsletter in the footer and unsubscribes from the e-mail link', video('assinar-e-cancelar-newsletter'), async ({ page, request }, info) => {
     const email = `newsletter-${uniqueSuffix()}@example.com`;
     const field = page.getByLabel('Seu e-mail para a newsletter');
 
@@ -46,7 +46,7 @@ test('a visitor subscribes to the newsletter in the footer and unsubscribes from
     await shot(page, info, '22-newsletter-unsubscribed');
 });
 
-test('a customer who forgot the password makes a new one, and changing it signs out the other browsers', async ({ page, request, browser }, info) => {
+test('a customer who forgot the password makes a new one, and changing it signs out the other browsers', video('esqueci-e-trocar-senha'), async ({ page, request, browser }, info) => {
     const email = `senha-${uniqueSuffix()}@example.com`;
     await page.goto('/cadastro');
     await page.getByLabel('Nome').fill('Cliente Esquecido');
@@ -122,7 +122,7 @@ test('a customer who forgot the password makes a new one, and changing it signs 
     await other.close();
 });
 
-test('the contact form validates in Portuguese and e-mails the store team', async ({ page, request }, info) => {
+test('the contact form validates in Portuguese and e-mails the store team', video('contato'), async ({ page, request }, info) => {
     const name = `Visitante ${uniqueSuffix()}`;
 
     await page.goto('/contato');
@@ -146,7 +146,7 @@ test('the contact form validates in Portuguese and e-mails the store team', asyn
     expect(message.Subject).toBe(`[Contato] Trocas e devoluções — ${name}`);
 });
 
-test('unknown pages show the store 404 with a way back to the catalog', async ({ page }, info) => {
+test('unknown pages show the store 404 with a way back to the catalog', video('pagina-nao-encontrada'), async ({ page }, info) => {
     const response = await page.goto('/pagina-que-nao-existe');
     expect(response?.status()).toBe(404);
     await expect(page.getByRole('heading', { level: 1, name: 'Página não encontrada' })).toBeVisible();
@@ -157,7 +157,7 @@ test('unknown pages show the store 404 with a way back to the catalog', async ({
     await expect(page).toHaveURL(/\/shop$/);
 });
 
-test('about, contact, password, sign up and 404 pages fit a phone @mobile', async ({ page }, info) => {
+test('about, contact, password, sign up and 404 pages fit a phone @mobile', video('paginas-no-celular'), async ({ page }, info) => {
     for (const [path, heading, name] of [
         ['/sobre-nos', 'Sobre a Furniture', 'about'],
         ['/esqueci-minha-senha', 'Esqueci minha senha', 'forgot-password'],
@@ -173,7 +173,7 @@ test('about, contact, password, sign up and 404 pages fit a phone @mobile', asyn
     }
 });
 
-test('cart lines become cards on a phone, with quantity and remove in reach @mobile', async ({ page }, info) => {
+test('cart lines become cards on a phone, with quantity and remove in reach @mobile', video('carrinho-no-celular'), async ({ page }, info) => {
     await page.goto('/produto/smartphone-lite-64-gb');
     await page.getByRole('button', { name: 'Adicionar ao carrinho' }).click();
     await expect(page.getByRole('status')).toContainText(/carrinho/i);
