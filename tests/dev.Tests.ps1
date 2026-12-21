@@ -39,4 +39,9 @@ Describe 'Get-ValidateArguments' {
         $argumentos = Get-ValidateArguments 'http://localhost:9123' 'http://localhost:9125'
         $argumentos | Should -Be @('e2e/validate.mjs', '--base-url', 'http://localhost:9123', '--mailpit-url', 'http://localhost:9125')
     }
+
+    It 'grava video so quando pedido' {
+        (Get-ValidateArguments 'http://x' 'http://m' $true) -join ' ' | Should -Be 'e2e/validate.mjs --base-url http://x --mailpit-url http://m --video'
+        (Get-ValidateArguments 'http://x' 'http://m') -join ' ' | Should -Be 'e2e/validate.mjs --base-url http://x --mailpit-url http://m'
+    }
 }

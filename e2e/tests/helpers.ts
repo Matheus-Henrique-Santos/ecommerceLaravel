@@ -2,6 +2,14 @@ import { execFileSync } from 'node:child_process';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type APIRequestContext, type Locator, type Page, type TestInfo } from '@playwright/test';
 
+/** Set by `dev.sh validate video` (see playwright.config.ts). */
+const RECORDING = process.env.VALIDATE_VIDEO === '1';
+
+/** Name of the flow's video, in Portuguese (validate.mjs: videos/01-painel-e-produto.webm). */
+export function video(name: string): { annotation: { type: string; description: string } } {
+    return { annotation: { type: 'video', description: name } };
+}
+
 export const DEV_LOGIN = { username: 'Matheus', password: '123' };
 
 /**
@@ -13,6 +21,8 @@ export const DEV_LOGIN = { username: 'Matheus', password: '123' };
  * on display included). `audit: false` is for pages of other applications (Mailpit).
  */
 export async function shot(page: Page, info: TestInfo, name: string, { audit = true } = {}): Promise<void> {
+    // A full-page capture and the audit would make the video jump: the screen only holds still.
+    if (RECORDING) return page.waitForTimeout(1_500);
     const file = `${info.project.name}-${name}`;
     await page.screenshot({ path: `${process.env.SHOTS_DIR ?? 'screenshots'}/${file}.png`, fullPage: true });
     if (process.env.REVIEW_DIR) {

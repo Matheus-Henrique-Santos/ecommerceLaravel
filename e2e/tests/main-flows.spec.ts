@@ -1,9 +1,9 @@
 import { expect, test } from '@playwright/test';
-import { artisan, DEV_LOGIN, ensureStock, expectFocusedError, expectLayoutIntact, expectNoError, expectNoServerError, shot, shotOfMail, signIn, uniqueSuffix, waitForMail } from './helpers';
+import { artisan, DEV_LOGIN, ensureStock, expectFocusedError, expectLayoutIntact, expectNoError, expectNoServerError, shot, shotOfMail, signIn, uniqueSuffix, waitForMail, video } from './helpers';
 
 test.describe.configure({ mode: 'serial' });
 
-test('the development login opens the back office and an admin creates and removes a product', async ({ page }, info) => {
+test('the development login opens the back office and an admin creates and removes a product', video('painel-e-produto'), async ({ page }, info) => {
     await signIn(page, DEV_LOGIN.username, DEV_LOGIN.password);
     await expect(page).toHaveURL(/\/admin$/);
     await expect(page.getByRole('heading', { name: 'Painel administrativo' })).toBeVisible();
@@ -57,7 +57,7 @@ test('the development login opens the back office and an admin creates and remov
     await ensureStock(page, 'CEL-LIT-064', 12);
 });
 
-test('a visitor signs up, buys with a coupon and sees the payment approved', async ({ page }, info) => {
+test('a visitor signs up, buys with a coupon and sees the payment approved', video('compra-com-cupom'), async ({ page }, info) => {
     await page.goto('/');
     await expectNoServerError(page);
     const columns = await page.locator('.section-product-main .catalog-grid').evaluate((grid) =>
@@ -156,7 +156,7 @@ test('a visitor signs up, buys with a coupon and sees the payment approved', asy
     await shot(page, info, '11-my-orders');
 });
 
-test('the back office ships, delivers, cancels and refunds orders', async ({ page }, info) => {
+test('the back office ships, delivers, cancels and refunds orders', video('pedidos-no-painel'), async ({ page }, info) => {
     const paidOrder = async (): Promise<string> => {
         await signIn(page, 'cliente@example.com', 'password');
         await page.goto('/produto/smartphone-lite-64-gb');
@@ -226,7 +226,7 @@ test('the back office ships, delivers, cancels and refunds orders', async ({ pag
     await expect(page.getByText(/Reembolsado em \d/)).toBeVisible();
 });
 
-test('an admin handles categories and coupons and writes the newsletter', async ({ page, request }, info) => {
+test('an admin handles categories and coupons and writes the newsletter', video('categorias-cupons-e-newsletter'), async ({ page, request }, info) => {
     const suffix = uniqueSuffix().toUpperCase();
     const done = (text: string) => page.getByRole('status').filter({ hasText: text });
     const accept = () => page.once('dialog', (dialog) => void dialog.accept());
@@ -290,7 +290,7 @@ test('an admin handles categories and coupons and writes the newsletter', async 
     await expect(page.getByLabel('Texto')).toHaveValue(/sofás novos/);
 });
 
-test('wrong password is refused with a message next to the field', async ({ page }, info) => {
+test('wrong password is refused with a message next to the field', video('login-recusado'), async ({ page }, info) => {
     await signIn(page, DEV_LOGIN.username, 'errada');
     await expect(page).toHaveURL(/\/entrar$/);
     await expectFocusedError(page.getByLabel('Usuário ou e-mail'), 'Usuário, e-mail ou senha incorretos.');
@@ -315,7 +315,7 @@ test('API answers the catalog and refuses orders without a token', async ({ requ
     expect(mine.ok()).toBeTruthy();
 });
 
-test('storefront, cart and back office on a phone @mobile', async ({ page }, info) => {
+test('storefront, cart and back office on a phone @mobile', video('loja-e-painel-no-celular'), async ({ page }, info) => {
     await page.goto('/');
     await expectLayoutIntact(page);
     // Category blocks are clipped (not scrolled) when wider than the screen, so check each one fits.
