@@ -13,6 +13,16 @@ autenticados por HMAC e idempotentes, eventos de domínio entregues só após o 
 com contrato OpenAPI verificado por teste, ~370 testes Pest rodando contra PostgreSQL, Larastan nível 6
 e ambiente Docker Compose validado no CI.
 
+<p align="center">
+  <img src="docs/images/vitrine.webp" alt="Página inicial da loja com destaque da coleção e categorias" width="49%">
+  <img src="docs/images/catalogo.webp" alt="Catálogo com busca, filtro por categoria, ordenação e produto esgotado" width="49%">
+</p>
+<p align="center">
+  <img src="docs/images/painel-pedido.webp" alt="Pedido pago no painel administrativo, com próximo passo de envio, entrega e pagamento" width="66%">
+  <img src="docs/images/carrinho-celular.webp" alt="Carrinho no celular com quantidade, subtotal e finalizar compra" width="25%">
+</p>
+<p align="center"><sub>Telas reais do teste de ponta a ponta do CI, com dados fictícios.</sub></p>
+
 ## Arquitetura
 
 ```mermaid
