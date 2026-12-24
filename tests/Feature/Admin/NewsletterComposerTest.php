@@ -204,6 +204,6 @@ it('has the notice in Portuguese for a session that expired while the page was o
     $this->actingAs($this->admin)->get(route('admin.newsletter.index'))
         ->assertOk()
         ->assertSee('<div id="session-expired" class="session-expired" role="alert" hidden>', false)
-        ->assertSee('Sua sessão expirou.')
+        ->assertSee('Esta página expirou.')
         ->assertSee('js/session-expired.js');
 });
