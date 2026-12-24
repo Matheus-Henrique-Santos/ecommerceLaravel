@@ -630,3 +630,9 @@ main input[aria-invalid="true"], main select[aria-invalid="true"], main textarea
   .admin-form button.cart-remove, .admin-manager .cart-remove { min-height: 44px; }
   .admin-manager td[data-label] > span:not(.admin-status) { text-align: right; }
 }
+
+/* Session gone while the page was open (419 on a Livewire action): see js/session-expired.js. */
+.session-expired { position: sticky; top: 0; z-index: 1000; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px 20px; padding: 12px 16px; background: #fdecea; color: #b71c1c; border-bottom: 1px solid #f5c2bd; }
+.session-expired[hidden] { display: none; }
+.session-expired p { margin: 0; max-width: 60ch; }
+.session-expired .error-button { border: 0; cursor: pointer; font-size: 16px; }

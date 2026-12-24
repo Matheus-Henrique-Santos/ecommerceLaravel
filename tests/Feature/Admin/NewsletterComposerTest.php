@@ -193,3 +193,17 @@ it('signs the e-mails as the store, in Portuguese', function () {
         ->toContain('Todos os direitos reservados.')
         ->not->toContain('All rights reserved.');
 });
+
+it('sends only by the button: Enter in the subject does nothing', function () {
+    Livewire::actingAs($this->admin)->test(NewsletterComposer::class)
+        ->assertSeeHtml('wire:model="subject" maxlength="120" required x-on:keydown.enter.prevent')
+        ->assertSeeHtml('wire:confirm="Enviar para');
+});
+
+it('has the notice in Portuguese for a session that expired while the page was open', function () {
+    $this->actingAs($this->admin)->get(route('admin.newsletter.index'))
+        ->assertOk()
+        ->assertSee('<div id="session-expired" class="session-expired" role="alert" hidden>', false)
+        ->assertSee('Sua sessão expirou.')
+        ->assertSee('js/session-expired.js');
+});

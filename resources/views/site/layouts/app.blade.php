@@ -8,9 +8,15 @@
         <link rel="shortcut icon" href="{{asset ('img/favicon.ico')}}" type="image/x-icon">
         <script src="{{ asset('js/form-focus.js') }}" defer></script>
         <script src="{{ asset('js/form-errors.js') }}" defer></script>
+        <script src="{{ asset('js/session-expired.js') }}" defer></script>
     </head>
 
     <body>
+       {{-- Shown by js/session-expired.js when a Livewire action finds the session gone (419). --}}
+       <div id="session-expired" class="session-expired" role="alert" hidden>
+           <p><strong>Sua sessão expirou.</strong> A página ficou aberta por muito tempo e, por segurança, a última ação não foi feita. Recarregue para continuar.</p>
+           <button type="button" class="error-button">Recarregar</button>
+       </div>
        @include('site/layouts/navbar')
        @yield('conteudo')
        <hr>

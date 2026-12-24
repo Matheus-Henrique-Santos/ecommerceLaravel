@@ -10,7 +10,8 @@
 
         <label>
             Assunto
-            <input type="text" wire:model="subject" maxlength="120" required @error('subject') aria-invalid="true" aria-describedby="newsletter-subject-error" @enderror>
+            {{-- Enter here would send the newsletter to everyone: it goes only by the button, with the confirmation. --}}
+            <input type="text" wire:model="subject" maxlength="120" required x-on:keydown.enter.prevent @error('subject') aria-invalid="true" aria-describedby="newsletter-subject-error" @enderror>
         </label>
         @error('subject') <p class="form-error" id="newsletter-subject-error">{{ $message }}</p> @enderror
 
