@@ -288,6 +288,29 @@ test('an admin handles categories and coupons and writes the newsletter', video(
     await page.reload();
     await expect(page.getByLabel('Assunto')).toHaveValue(`Ofertas ${suffix}`);
     await expect(page.getByLabel('Texto')).toHaveValue(/sofás novos/);
+
+    // Enter in the subject sends nothing: the newsletter goes only by the button, with the confirmation.
+    let dialogs = 0;
+    page.on('dialog', (dialog) => {
+        dialogs += 1;
+        void dialog.dismiss();
+    });
+    await page.getByLabel('Assunto').press('Enter');
+    await page.waitForTimeout(500);
+    expect(dialogs, 'Enter in the subject asked to send the newsletter').toBe(0);
+
+    // A 419 (session gone, or the page older than the deploy): Portuguese, not Livewire's English dialog.
+    // Laravel 13 lets a same-origin request without a session through, so the answer is simulated.
+    await page.route(/\/livewire[^/]*\/update/, (route) => route.fulfill({ status: 419, body: '' }));
+    await page.getByRole('button', { name: 'Enviar teste para mim' }).click();
+    const expired = page.getByRole('alert').filter({ hasText: 'Esta página expirou.' });
+    await expect(expired).toBeVisible();
+    await expect(expired.getByRole('button', { name: 'Recarregar' })).toBeFocused();
+    expect(dialogs, 'Livewire showed its own dialog for the 419').toBe(0);
+    await shot(page, info, '11k-session-expired');
+    await page.unroute(/\/livewire[^/]*\/update/);
+    await expired.getByRole('button', { name: 'Recarregar' }).click();
+    await expect(expired).toBeHidden();
 });
 
 test('wrong password is refused with a message next to the field', video('login-recusado'), async ({ page }, info) => {
