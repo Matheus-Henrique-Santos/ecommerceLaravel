@@ -616,6 +616,8 @@ main input[aria-invalid="true"], main select[aria-invalid="true"], main textarea
 /* Order page of the back office */
 .admin-order > p { margin: 12px 0; }
 .admin-order .product-sku { overflow-wrap: anywhere; }
+.admin-order .return-reason { margin-top: -8px; white-space: pre-line; overflow-wrap: anywhere; }
+.admin-form textarea { resize: vertical; }
 .admin-order .cart-remove { padding-left: 0; }
 .admin-order .cart-summary h2:first-child { margin-top: 0; }
 .admin-stats + p { margin-top: 16px; }

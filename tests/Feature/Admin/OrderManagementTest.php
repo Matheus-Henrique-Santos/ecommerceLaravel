@@ -148,7 +148,7 @@ it('ships and delivers a paid order, and the customer follows it', function () {
     $panel->call('$refresh')->assertSee('27/12/2026');
     $this->travelTo('2026-12-28 03:01:00');
     // Past the seven days a return is still recorded (a defect), with a warning.
-    $panel->call('$refresh')->assertDontSee('desistir da compra')->assertSee('O prazo de desistência acabou em 27/12/2026')
+    $panel->call('$refresh')->assertDontSee('desistir da compra')->assertSee('O prazo de desistência acabou em')->assertSeeHtml('<strong>27/12/2026</strong>')
         ->assertSee('Registrar devolução')->assertSeeHtml('fora do prazo de desistência');
 });
 
@@ -167,8 +167,8 @@ it('records the return of a delivered order, gives the stock back and keeps the 
         ->call('registerReturn')
         ->assertHasNoErrors()
         ->assertSee('Devolução registrada. Os itens voltaram ao estoque e o cliente foi avisado por e-mail.')
-        ->assertSee('Motivo da devolução: Desistiu da compra')
-        ->assertSee("Registrada por {$this->admin->name}.")
+        ->assertSeeHtml('<p class="return-reason">Desistiu da compra</p>')
+        ->assertSee("Devolução registrada por {$this->admin->name}.")
         ->assertSee('O pedido foi devolvido.')
         ->assertSee('Registrar reembolso feito')
         ->assertDontSee('Cancelar pedido');
@@ -192,6 +192,10 @@ it('records the return of a delivered order, gives the stock back and keeps the 
 
     $this->actingAs($order->user)->get(route('orders.show', $order))
         ->assertSee('Devolvido em')->assertSee('O valor pago será devolvido');
+
+    // The provider repeating the approval does not reopen nor close anything.
+    expect(approve($payment))->toBe('ignored: payment already approved')
+        ->and(Order::query()->refundPending()->count())->toBe(1);
 
     // Listed with the other refunds to make, and closed by the same form.
     Livewire::actingAs($this->admin)->test(OrderTable::class)->set('status', OrderTable::REFUND_PENDING)

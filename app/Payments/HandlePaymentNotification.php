@@ -64,6 +64,7 @@ final class HandlePaymentNotification
             /** @var Order $order */
             $order = Order::query()->lockForUpdate()->findOrFail($payment->order_id);
 
+            // A returned order was delivered, so its payment was already received: only a cancelled one gets here.
             if ($order->status === OrderStatus::Cancelled) {
                 return $this->paidAfterCancellation($payment, $order, $event);
             }

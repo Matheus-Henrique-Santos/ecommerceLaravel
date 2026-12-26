@@ -20,10 +20,9 @@
     </p>
 
     @if ($order->status === OrderStatus::Returned)
-        <p>
-            Motivo da devolução: {{ $order->return_reason }}<br>
-            {{ $order->return_restocked ? 'Os itens voltaram ao estoque.' : 'Os itens não voltaram ao estoque.' }}{{ $order->returnedBy ? ' Registrada por '.$order->returnedBy->name.'.' : '' }}
-        </p>
+        <p><strong>Motivo da devolução:</strong></p>
+        <p class="return-reason">{{ $order->return_reason }}</p>
+        <p>{{ $order->return_restocked ? 'Os itens voltaram ao estoque.' : 'Os itens não voltaram ao estoque.' }}{{ $order->returnedBy ? ' Devolução registrada por '.$order->returnedBy->name.'.' : '' }}</p>
     @endif
 
     @if ($order->tracking_code)
@@ -84,10 +83,10 @@
             @if ($withinWithdrawal)
                 <p>O cliente pode desistir da compra até <strong>{{ $order->withdrawalDeadline()->format('d/m/Y') }}</strong>. Quando os itens voltarem, registre a devolução aqui.</p>
             @else
-                <p>O prazo de desistência acabou em {{ $order->withdrawalDeadline()?->format('d/m/Y') }}. Registre uma devolução só se a loja aceitou os itens de volta (por exemplo, por defeito).</p>
+                <p class="checkout-alert">O prazo de desistência acabou{!! $order->withdrawalDeadline() ? ' em <strong>'.e($order->withdrawalDeadline()->format('d/m/Y')).'</strong>' : '' !!}. Registre uma devolução só se a loja aceitou os itens de volta (por exemplo, por defeito).</p>
             @endif
             <form wire:key="return-form" wire:submit="registerReturn" class="admin-form" novalidate
-                  wire:confirm="Registrar a devolução do pedido {{ $order->number }}? Não dá para desfazer.{{ $withinWithdrawal ? '' : ' O pedido está fora do prazo de desistência.' }}{{ $payment?->status->wasReceived() ? ' O valor pago terá de ser devolvido ao cliente.' : '' }}">
+                  wire:confirm="Registrar a devolução do pedido {{ $order->number }}? Não dá para desfazer: confira se os itens voltam ou não ao estoque.{{ $withinWithdrawal ? '' : ' O pedido está fora do prazo de desistência.' }}{{ $payment?->status->wasReceived() ? ' O valor pago terá de ser devolvido ao cliente.' : '' }}">
                 <label>
                     Motivo da devolução
                     <textarea wire:model="returnReason" rows="3" required maxlength="{{ \App\Orders\ReturnOrder::MAX_REASON_LENGTH }}" @error('returnReason') aria-invalid="true" aria-describedby="return-reason-error" @enderror></textarea>
@@ -97,7 +96,7 @@
                     <input type="checkbox" wire:model="returnRestock" aria-describedby="return-restock-hint">
                     Os itens voltam ao estoque
                 </label>
-                <p class="form-hint" id="return-restock-hint">Desmarque se o produto voltou avariado e não pode ser vendido de novo.</p>
+                <p class="form-hint" id="return-restock-hint">Desmarque se os itens voltaram avariados e não podem ser vendidos de novo.</p>
                 <div class="admin-form-actions">
                     <button type="submit" wire:loading.attr="disabled">Registrar devolução</button>
                 </div>

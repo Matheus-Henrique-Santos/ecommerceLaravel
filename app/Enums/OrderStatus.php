@@ -58,7 +58,7 @@ enum OrderStatus: string
      */
     public function isUndone(): bool
     {
-        return $this === self::Cancelled || $this === self::Returned;
+        return in_array($this, self::undone(), true);
     }
 
     /**

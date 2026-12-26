@@ -93,6 +93,8 @@ class OrderPanel extends Component
 
     public function registerReturn(ReturnOrder $returnOrder): void
     {
+        Gate::authorize('manage', $this->order);
+
         $this->returnReason = trim($this->returnReason);
 
         $this->validate(
@@ -104,9 +106,10 @@ class OrderPanel extends Component
         );
 
         $restock = $this->returnRestock;
+        $reason = $this->returnReason;
 
         $this->perform(
-            fn () => $returnOrder->handle($this->order, auth()->user(), $this->returnReason, $restock, OrderStatus::from($this->shownStatus)),
+            fn () => $returnOrder->handle($this->order, auth()->user(), $reason, $restock, OrderStatus::from($this->shownStatus)),
             ($restock ? 'Devolução registrada. Os itens voltaram ao estoque' : 'Devolução registrada. Os itens não voltaram ao estoque')
                 .' e o cliente foi avisado por e-mail.',
         );
@@ -184,8 +187,12 @@ class OrderPanel extends Component
         $this->shownStatus = $order->status->value;
         $this->trackingCode = (string) $order->tracking_code;
         $this->unusualRefundCents = null;
-        $this->returnReason = '';
-        $this->returnRestock = true;
+
+        // Kept when the order changed on another screen and can still be returned.
+        if ($order->status !== OrderStatus::Delivered) {
+            $this->returnReason = '';
+            $this->returnRestock = true;
+        }
 
         if ($order->isRefundPending() && $order->payment !== null) {
             $this->refundAmount = PriceInput::fromCents(($order->payment->receivedInstead() ?? $order->payment->amount())->cents);

@@ -4,8 +4,9 @@
 Olá, {{ $order->customer_name }}.
 
 Recebemos os itens do seu pedido de volta e a devolução foi registrada.
+
 @if ($refundDue)
-O valor pago será devolvido, e entraremos em contato por este e-mail para combinar a devolução.
+O valor pago será devolvido. Entraremos em contato por este e-mail para combinar o reembolso.
 @endif
 
 @include('mail.orders.partials.summary')

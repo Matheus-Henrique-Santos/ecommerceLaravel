@@ -24,7 +24,7 @@ class OrderPolicy
     }
 
     /**
-     * Ship, deliver, cancel and record refunds.
+     * Ship, deliver, cancel, record returns and refunds.
      */
     public function manage(User $user, Order $order): bool
     {
