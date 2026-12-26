@@ -85,8 +85,10 @@
             @else
                 <p class="checkout-alert">O prazo de desistência acabou{!! $order->withdrawalDeadline() ? ' em <strong>'.e($order->withdrawalDeadline()->format('d/m/Y')).'</strong>' : '' !!}. Registre uma devolução só se a loja aceitou os itens de volta (por exemplo, por defeito).</p>
             @endif
+            {{-- The confirmation comes back from the server only after the reason is valid (registerReturn → return-ready). --}}
             <form wire:key="return-form" wire:submit="registerReturn" class="admin-form" novalidate
-                  wire:confirm="Registrar a devolução do pedido {{ $order->number }}? Não dá para desfazer: confira se os itens voltam ou não ao estoque.{{ $withinWithdrawal ? '' : ' O pedido está fora do prazo de desistência.' }}{{ $payment?->status->wasReceived() ? ' O valor pago terá de ser devolvido ao cliente.' : '' }}">
+                  x-data x-on:return-ready.window="if (window.confirm($el.dataset.confirm)) $wire.confirmReturn()"
+                  data-confirm="Registrar a devolução do pedido {{ $order->number }}? Não dá para desfazer: confira se os itens voltam ou não ao estoque.{{ $withinWithdrawal ? '' : ' O pedido está fora do prazo de desistência.' }}{{ $payment?->status->wasReceived() ? ' O valor pago terá de ser devolvido ao cliente.' : '' }}">
                 <label>
                     Motivo da devolução
                     <textarea wire:model="returnReason" rows="3" required maxlength="{{ \App\Orders\ReturnOrder::MAX_REASON_LENGTH }}" @error('returnReason') aria-invalid="true" aria-describedby="return-reason-error" @enderror></textarea>
