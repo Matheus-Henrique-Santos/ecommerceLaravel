@@ -156,7 +156,7 @@ test('a visitor signs up, buys with a coupon and sees the payment approved', vid
     await shot(page, info, '11-my-orders');
 });
 
-test('the back office ships, delivers, cancels and refunds orders', video('pedidos-no-painel'), async ({ page }, info) => {
+test('the back office ships, delivers, returns, cancels and refunds orders', video('pedidos-no-painel'), async ({ page }, info) => {
     const paidOrder = async (): Promise<string> => {
         await signIn(page, 'cliente@example.com', 'password');
         await page.goto('/produto/smartphone-lite-64-gb');
@@ -214,6 +214,13 @@ test('the back office ships, delivers, cancels and refunds orders', video('pedid
     await expect(page.getByRole('status').filter({ hasText: 'Entrega registrada.' })).toBeFocused();
     await expect(page.getByText('AA123456785BR')).toBeVisible();
     await shot(page, info, '11d-admin-order-delivered');
+    await page.getByLabel('Motivo da devolução').fill('Cliente desistiu da compra');
+    page.once('dialog', (dialog) => void dialog.accept());
+    await page.getByRole('button', { name: 'Registrar devolução' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Devolução registrada.' })).toBeFocused();
+    await expect(page.getByText(/Devolvido em \d/)).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Registrar reembolso feito' })).toBeVisible();
+    await shot(page, info, '11d2-admin-order-returned');
 
     await open(refunded);
     page.once('dialog', (dialog) => void dialog.accept());

@@ -9,7 +9,7 @@ enum PaymentStatus: string
     case Refused = 'refused';
     /** Paid after its order was cancelled: the money came in and must be refunded by hand. */
     case PaidAfterCancellation = 'paid_after_cancellation';
-    /** The order was cancelled and the money went back to the customer. */
+    /** The order was cancelled or returned and the money went back to the customer. */
     case Refunded = 'refunded';
 
     public function label(): string

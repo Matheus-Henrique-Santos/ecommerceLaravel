@@ -10,7 +10,7 @@ use App\ValueObjects\Money;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Records that the money of a cancelled order was given back to the customer.
+ * Records that the money of a cancelled or returned order was given back to the customer.
  *
  * The store does not move the money: boletos are refunded by bank transfer,
  * outside the payment provider. This only closes the pending refund.

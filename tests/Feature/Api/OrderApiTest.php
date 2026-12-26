@@ -40,6 +40,21 @@ it('lists only the orders of the token owner, newest first', function () {
         ->assertJsonPath('meta.total', 2);
 });
 
+it('shows when an order was returned', function () {
+    $order = Order::factory()->for($this->customer)->status(OrderStatus::Returned)->create([
+        'delivered_at' => now()->subDays(3),
+        'returned_at' => now(),
+    ]);
+
+    Sanctum::actingAs($this->customer);
+
+    $this->getJson(route('api.v1.orders.show', $order->number))
+        ->assertOk()
+        ->assertJsonPath('data.status.value', 'returned')
+        ->assertJsonPath('data.status.label', 'Devolvido')
+        ->assertJsonPath('data.returned_at', $order->returned_at->toIso8601String());
+});
+
 it('shows an order with items, totals, address and payment', function () {
     $order = Order::factory()->for($this->customer)->create([
         'coupon_code' => 'BEMVINDO10',

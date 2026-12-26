@@ -26,6 +26,8 @@ use Illuminate\Support\Carbon;
  * @property Carbon $placed_at
  * @property Carbon|null $shipped_at
  * @property Carbon|null $delivered_at
+ * @property Carbon|null $returned_at
+ * @property bool|null $return_restocked
  */
 class Order extends Model
 {
@@ -59,6 +61,16 @@ class Order extends Model
     }
 
     /**
+     * The admin who recorded the return.
+     *
+     * @return BelongsTo<User, $this>
+     */
+    public function returnedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'returned_by');
+    }
+
+    /**
      * @return HasMany<OrderItem, $this>
      */
     public function items(): HasMany
@@ -88,20 +100,22 @@ class Order extends Model
             ...match ($next) {
                 OrderStatus::Shipped => ['shipped_at' => now()],
                 OrderStatus::Delivered => ['delivered_at' => now()],
+                OrderStatus::Returned => ['returned_at' => now()],
                 default => [],
             },
         ])->save();
     }
 
     /**
-     * Cancelled orders whose money came in and was not given back yet: paid
-     * ones cancelled in the back office and boletos paid after the cancellation.
+     * Cancelled or returned orders whose money came in and was not given back
+     * yet: paid ones cancelled in the back office, boletos paid after the
+     * cancellation and delivered orders the customer sent back.
      *
      * @param  Builder<self>  $query
      */
     public function scopeRefundPending(Builder $query): void
     {
-        $query->where('status', OrderStatus::Cancelled)
+        $query->whereIn('status', OrderStatus::undone())
             ->whereHas('payment', fn ($payment) => $payment->whereIn('status', [
                 PaymentStatus::Approved,
                 PaymentStatus::PaidAfterCancellation,
@@ -110,7 +124,7 @@ class Order extends Model
 
     public function isRefundPending(): bool
     {
-        return $this->status === OrderStatus::Cancelled
+        return $this->status->isUndone()
             && in_array($this->payment?->status, [PaymentStatus::Approved, PaymentStatus::PaidAfterCancellation], true);
     }
 
@@ -215,6 +229,8 @@ class Order extends Model
             'placed_at' => 'datetime',
             'shipped_at' => 'datetime',
             'delivered_at' => 'datetime',
+            'returned_at' => 'datetime',
+            'return_restocked' => 'boolean',
         ];
     }
 }

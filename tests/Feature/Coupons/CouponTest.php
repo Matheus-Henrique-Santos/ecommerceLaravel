@@ -82,6 +82,12 @@ it('allows a single use per customer when configured', function () {
 
     expect(fn () => $coupon->ensureRedeemableBy($this->customer, Money::fromCents(10_000)))
         ->not->toThrow(CouponException::class);
+
+    // A returned purchase did not stand either.
+    $order->forceFill(['status' => OrderStatus::Returned])->save();
+
+    expect(fn () => $coupon->ensureRedeemableBy($this->customer, Money::fromCents(10_000)))
+        ->not->toThrow(CouponException::class);
 });
 
 it('releases uses without going below zero', function () {

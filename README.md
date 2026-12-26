@@ -139,7 +139,7 @@ defina `APP_KEY` no ambiente.
 
 ### Validar no seu PC
 
-Um comando sobe a stack (se ainda não estiver no ar) e percorre, num Chromium de verdade, os mesmos fluxos do e2e do CI com o login **Matheus / 123**: painel administrativo com produto criado e removido, vitrine, produto, carrinho, cadastro de cliente, cupom, checkout, pagamento aprovado pelo webhook assinado do gateway fake, pedido enviado, entregue, cancelado e reembolsado pelo painel, categoria e cupom criados e removidos, meus pedidos, newsletter (inscrição e cancelamento pelo e-mail), senha esquecida e trocada (com o outro navegador desconectado), contato, página 404, API com e sem token e as telas no celular.
+Um comando sobe a stack (se ainda não estiver no ar) e percorre, num Chromium de verdade, os mesmos fluxos do e2e do CI com o login **Matheus / 123**: painel administrativo com produto criado e removido, vitrine, produto, carrinho, cadastro de cliente, cupom, checkout, pagamento aprovado pelo webhook assinado do gateway fake, pedido enviado, entregue, devolvido, cancelado e reembolsado pelo painel, categoria e cupom criados e removidos, meus pedidos, newsletter (inscrição e cancelamento pelo e-mail), senha esquecida e trocada (com o outro navegador desconectado), contato, página 404, API com e sem token e as telas no celular.
 
 Cada tela capturada (inclusive com os erros de formulário à mostra) também passa pelo **axe-core**: qualquer violação das regras WCAG 2.1 A/AA que ele detecta (contraste, rótulos, ARIA) derruba o fluxo e aparece no relatório com o elemento e o motivo.
 
@@ -369,9 +369,9 @@ app/Orders             casos de uso de pedido (PlaceOrder, CancelOrder), Shippin
 app/Payments           contrato PaymentGateway, drivers FakePaymentGateway e BoletoApiGateway, StartPayment e HandlePaymentNotification
 app/Jobs               ProcessPaymentWebhook: aplica webhooks de pagamento fora da requisição, com retry
 app/ValueObjects       value objects imutáveis (Money: centavos, soma, subtração, percentual e formatação em BRL)
-app/Events             eventos de domínio do pedido (OrderPlaced, OrderPaid, OrderCancelled), entregues só após o commit
+app/Events             eventos de domínio do pedido (OrderPlaced, OrderPaid, OrderCancelled, OrderReturned), entregues só após o commit
 app/Listeners          MergeGuestCart (carrinho do visitante no login) e SendOrderNotifications (eventos → e-mails)
-app/Notifications      e-mails em fila: do pedido (confirmação, pagamento, cancelamento, alerta para admins) e do site (boas-vindas da newsletter, mensagem de contato para os admins)
+app/Notifications      e-mails em fila: do pedido (confirmação, pagamento, cancelamento, devolução, alerta para admins) e do site (boas-vindas da newsletter, mensagem de contato para os admins)
 app/Livewire           componentes Livewire (Shop\ProductCatalog: vitrine; Cart: botão, contador e página do carrinho; Checkout\CheckoutPage: endereço e confirmação; Admin\Products: tabela e editor)
 app/Livewire/Forms     Form Objects do Livewire (ProductForm: validação e persistência do produto)
 app/Support            conversões de entrada sem dependência de framework (PriceInput)
@@ -437,7 +437,9 @@ tests/Unit             testes unitários e regras de arquitetura (Pest arch)
   domínio depois de validar. O SKU é normalizado antes da regra `unique` (que também considera itens na
   lixeira, como o índice do banco), e `image_path` fica fora do mass assignment.
 - **Pedido pago tem próximo passo no painel:** em `/admin/pedidos` o admin envia (com código de rastreio, que
-  vai no e-mail do cliente), registra a entrega, cancela e dá baixa no reembolso. Cada ação relê o pedido com
+  vai no e-mail do cliente), registra a entrega, cancela, registra a devolução do pedido entregue (motivo,
+  itens de volta ao estoque ou não, se vieram avariados; fora dos 7 dias de desistência a confirmação avisa)
+  e dá baixa no reembolso. Cada ação relê o pedido com
   `lockForUpdate` e passa pela mesma tabela de transições, então duas telas abertas não enviam um pedido que
   acabou de ser cancelado. A loja não movimenta dinheiro: o reembolso é feito fora e só registrado aqui.
 - **Cupom que cobre o pedido inteiro:** nenhum provedor aceita cobrança de R$ 0,00, então o pedido já nasce
@@ -483,7 +485,7 @@ tests/Unit             testes unitários e regras de arquitetura (Pest arch)
   mudou nesse intervalo, o pedido é recusado com aviso e o resumo é atualizado para nova confirmação,
   em vez de cobrar um valor diferente em silêncio.
 - **Status como enum com transições explícitas:** `OrderStatus` define o fluxo (aguardando pagamento →
-  pago → enviado → entregue; cancelamento só antes do envio) e `Order::transitionTo()` lança
+  pago → enviado → entregue → devolvido; cancelamento só antes do envio) e `Order::transitionTo()` lança
   `InvalidOrderTransition` para qualquer salto inválido. `CancelOrder` trava o pedido antes de mudar o
   status, então dois cancelamentos simultâneos não devolvem o estoque duas vezes.
 - **Número do pedido não sequencial:** URLs e telas usam `AAAAMMDD-XXXXXX` (route key `number`), sem

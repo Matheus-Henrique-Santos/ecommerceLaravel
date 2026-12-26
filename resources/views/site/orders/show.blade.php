@@ -15,7 +15,7 @@
     </p>
     @if ($order->shipped_at)
         <p>
-            Enviado em {{ \App\Models\Order::localTime($order->shipped_at) }}{{ $order->delivered_at ? ' · Entregue em '.\App\Models\Order::localTime($order->delivered_at) : '' }}
+            Enviado em {{ \App\Models\Order::localTime($order->shipped_at) }}{{ $order->delivered_at ? ' · Entregue em '.\App\Models\Order::localTime($order->delivered_at) : '' }}{{ $order->returned_at ? ' · Devolvido em '.\App\Models\Order::localTime($order->returned_at) : '' }}
             @if ($order->tracking_code)
                 <br>Código de rastreio: <strong>{{ $order->tracking_code }}</strong>
             @endif

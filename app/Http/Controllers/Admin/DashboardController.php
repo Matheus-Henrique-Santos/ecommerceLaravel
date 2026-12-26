@@ -30,7 +30,7 @@ class DashboardController extends Controller
 
     /**
      * Payments approved since the first day of the month in Brasília, without
-     * the ones of cancelled orders (that money goes back to the customer).
+     * the ones of cancelled or returned orders (that money goes back to the customer).
      */
     private function receivedThisMonth(): Money
     {
@@ -39,7 +39,7 @@ class DashboardController extends Controller
         return Money::fromCents((int) Payment::query()
             ->where('status', PaymentStatus::Approved)
             ->where('paid_at', '>=', $monthStart)
-            ->whereHas('order', fn ($order) => $order->where('status', '!=', OrderStatus::Cancelled))
+            ->whereHas('order', fn ($order) => $order->whereNotIn('status', OrderStatus::undone()))
             ->sum('amount_cents'));
     }
 }

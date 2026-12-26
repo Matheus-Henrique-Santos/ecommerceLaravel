@@ -14,7 +14,16 @@
         @if ($order->delivered_at)
             · Entregue em {{ Order::localTime($order->delivered_at) }}
         @endif
+        @if ($order->returned_at)
+            · Devolvido em {{ Order::localTime($order->returned_at) }}
+        @endif
     </p>
+
+    @if ($order->status === OrderStatus::Returned)
+        <p><strong>Motivo da devolução:</strong></p>
+        <p class="return-reason">{{ $order->return_reason }}</p>
+        <p>{{ $order->return_restocked ? 'Os itens voltaram ao estoque.' : 'Os itens não voltaram ao estoque.' }}{{ $order->returnedBy ? ' Devolução registrada por '.$order->returnedBy->name.'.' : '' }}</p>
+    @endif
 
     @if ($order->tracking_code)
         <p>Código de rastreio: <strong>{{ $order->tracking_code }}</strong></p>
@@ -51,7 +60,7 @@
                 <button type="button" class="admin-button" wire:click="deliver" wire:loading.attr="disabled" wire:confirm="Confirmar que o cliente recebeu o pedido? Não dá para desfazer.">Marcar como entregue</button>
             </div>
         @elseif ($order->isRefundPending())
-            <p>O pedido foi cancelado, mas o pagamento entrou. Devolva <strong>{{ ($received ?? $payment->amount())->format() }}</strong> ao cliente fora da loja (a loja não movimenta dinheiro) e registre aqui. Confira no extrato o valor creditado: um boleto pago com atraso inclui multa e juros.</p>
+            <p>{{ $order->status === OrderStatus::Returned ? 'O pedido foi devolvido.' : 'O pedido foi cancelado, mas o pagamento entrou.' }} Devolva <strong>{{ ($received ?? $payment->amount())->format() }}</strong> ao cliente fora da loja (a loja não movimenta dinheiro) e registre aqui. Confira no extrato o valor creditado: um boleto pago com atraso inclui multa e juros.</p>
             <form wire:key="refund-form" wire:submit="refund" wire:confirm="O valor já foi devolvido ao cliente?" class="admin-form" novalidate>
                 <label>
                     Valor devolvido (R$)
@@ -69,8 +78,29 @@
             </p>
         @elseif ($order->status === OrderStatus::Pending)
             <p>Aguardando a confirmação do pagamento. Sem ela, o pedido é cancelado sozinho no fim do prazo.</p>
-        @elseif ($order->withdrawalDeadline()?->isFuture())
-            <p>O cliente pode desistir da compra até <strong>{{ $order->withdrawalDeadline()->format('d/m/Y') }}</strong>. A devolução ainda não é registrada por aqui: combine com ele e devolva o valor fora da loja.</p>
+        @elseif ($order->status === OrderStatus::Delivered)
+            @php($withinWithdrawal = $order->withdrawalDeadline()?->isFuture())
+            @if ($withinWithdrawal)
+                <p>O cliente pode desistir da compra até <strong>{{ $order->withdrawalDeadline()->format('d/m/Y') }}</strong>. Quando os itens voltarem, registre a devolução aqui.</p>
+            @else
+                <p class="checkout-alert">O prazo de desistência acabou{!! $order->withdrawalDeadline() ? ' em <strong>'.e($order->withdrawalDeadline()->format('d/m/Y')).'</strong>' : '' !!}. Registre uma devolução só se a loja aceitou os itens de volta (por exemplo, por defeito).</p>
+            @endif
+            <form wire:key="return-form" wire:submit="registerReturn" class="admin-form" novalidate
+                  wire:confirm="Registrar a devolução do pedido {{ $order->number }}? Não dá para desfazer: confira se os itens voltam ou não ao estoque.{{ $withinWithdrawal ? '' : ' O pedido está fora do prazo de desistência.' }}{{ $payment?->status->wasReceived() ? ' O valor pago terá de ser devolvido ao cliente.' : '' }}">
+                <label>
+                    Motivo da devolução
+                    <textarea wire:model="returnReason" rows="3" required maxlength="{{ \App\Orders\ReturnOrder::MAX_REASON_LENGTH }}" @error('returnReason') aria-invalid="true" aria-describedby="return-reason-error" @enderror></textarea>
+                </label>
+                @error('returnReason') <p class="form-error" id="return-reason-error">{{ $message }}</p> @enderror
+                <label class="checkbox">
+                    <input type="checkbox" wire:model="returnRestock" aria-describedby="return-restock-hint">
+                    Os itens voltam ao estoque
+                </label>
+                <p class="form-hint" id="return-restock-hint">Desmarque se os itens voltaram avariados e não podem ser vendidos de novo.</p>
+                <div class="admin-form-actions">
+                    <button type="submit" wire:loading.attr="disabled">Registrar devolução</button>
+                </div>
+            </form>
         @else
             <p>Nada a fazer neste pedido.</p>
         @endif

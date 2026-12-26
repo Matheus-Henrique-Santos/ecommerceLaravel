@@ -21,7 +21,7 @@ class OrderTable extends Component
 
     public const PER_PAGE = 20;
 
-    /** Filter that is not an order status: cancelled orders with money to give back. */
+    /** Filter that is not an order status: cancelled or returned orders with money to give back. */
     public const REFUND_PENDING = 'reembolso';
 
     #[Url(as: 'busca', except: '')]
