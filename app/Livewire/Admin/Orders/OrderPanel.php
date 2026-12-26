@@ -91,19 +91,25 @@ class OrderPanel extends Component
         );
     }
 
-    public function registerReturn(ReturnOrder $returnOrder): void
+    /**
+     * Submitting the form only checks it: the confirmation is asked after the
+     * reason is valid (the browser receives "return-ready" and then calls
+     * confirmReturn), so the admin never confirms something that is refused.
+     */
+    public function registerReturn(): void
     {
         Gate::authorize('manage', $this->order);
 
-        $this->returnReason = trim($this->returnReason);
+        $this->validateReturn();
 
-        $this->validate(
-            [
-                'returnReason' => ['required', 'string', 'max:'.ReturnOrder::MAX_REASON_LENGTH],
-                'returnRestock' => ['boolean'],
-            ],
-            attributes: ['returnReason' => 'motivo da devolução'],
-        );
+        $this->dispatch('return-ready');
+    }
+
+    public function confirmReturn(ReturnOrder $returnOrder): void
+    {
+        Gate::authorize('manage', $this->order);
+
+        $this->validateReturn();
 
         $restock = $this->returnRestock;
         $reason = $this->returnReason;
@@ -171,6 +177,19 @@ class OrderPanel extends Component
         }
 
         $this->show($this->order->fresh() ?? $this->order);
+    }
+
+    private function validateReturn(): void
+    {
+        $this->returnReason = trim($this->returnReason);
+
+        $this->validate(
+            [
+                'returnReason' => ['required', 'string', 'max:'.ReturnOrder::MAX_REASON_LENGTH],
+                'returnRestock' => ['boolean'],
+            ],
+            attributes: ['returnReason' => 'motivo da devolução'],
+        );
     }
 
     private function validateTrackingCode(): void

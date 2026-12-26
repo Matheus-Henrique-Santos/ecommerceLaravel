@@ -166,6 +166,16 @@ it('records the return of a delivered order, gives the stock back and keeps the 
         ->set('returnReason', '  Desistiu da compra  ')
         ->call('registerReturn')
         ->assertHasNoErrors()
+        ->assertDispatched('return-ready')
+        ->assertSeeHtml("data-confirm=\"Registrar a devolução do pedido {$order->number}?");
+
+    // Submitting only checks the form: nothing changes until the admin confirms.
+    expect($order->fresh()->status)->toBe(OrderStatus::Delivered)
+        ->and($product->fresh()->stock)->toBe(5);
+    Notification::assertNotSentTo($order->user, OrderReturnRecorded::class);
+
+    $panel->call('confirmReturn')
+        ->assertHasNoErrors()
         ->assertSee('Devolução registrada. Os itens voltaram ao estoque e o cliente foi avisado por e-mail.')
         ->assertSeeHtml('<p class="return-reason">Desistiu da compra</p>')
         ->assertSee("Devolução registrada por {$this->admin->name}.")
@@ -213,7 +223,7 @@ it('keeps a damaged return out of the stock', function () {
     Livewire::actingAs($this->admin)->test(OrderPanel::class, ['order' => $order])
         ->set('returnReason', 'Chegou quebrado')
         ->set('returnRestock', false)
-        ->call('registerReturn')
+        ->call('confirmReturn')
         ->assertSee('Devolução registrada. Os itens não voltaram ao estoque')
         ->assertSee('Os itens não voltaram ao estoque.');
 
@@ -221,13 +231,15 @@ it('keeps a damaged return out of the stock', function () {
         ->and($order->items->first()->product->fresh()->stock)->toBe(5);
 });
 
-it('asks why the order came back', function (string $reason) {
+it('asks why the order came back before asking for the confirmation', function (string $reason) {
     $order = deliveredOrder();
 
-    Livewire::actingAs($this->admin)->test(OrderPanel::class, ['order' => $order])
-        ->set('returnReason', $reason)
-        ->call('registerReturn')
-        ->assertHasErrors('returnReason');
+    $panel = Livewire::actingAs($this->admin)->test(OrderPanel::class, ['order' => $order])
+        ->set('returnReason', $reason);
+
+    $panel->call('registerReturn')->assertHasErrors('returnReason')->assertNotDispatched('return-ready');
+    // Called straight from the browser, the confirmation step checks the reason again.
+    $panel->call('confirmReturn')->assertHasErrors('returnReason')->assertDontSee('Devolução registrada.');
 
     expect($order->fresh()->status)->toBe(OrderStatus::Delivered);
     Notification::assertNotSentTo($order->user, OrderReturnRecorded::class);
@@ -273,7 +285,7 @@ it('does not return twice an order returned on another screen', function () {
 
     app(ReturnOrder::class)->handle($order->fresh(), $this->admin, 'Desistiu', restock: true);
 
-    $panel->set('returnReason', 'Desistiu')->call('registerReturn')
+    $panel->set('returnReason', 'Desistiu')->call('confirmReturn')
         ->assertSee('O pedido agora está "Devolvido". O pedido foi alterado em outra tela');
 
     expect($order->items->first()->product->fresh()->stock)->toBe(7);
@@ -400,7 +412,7 @@ it('checks the permission again on every action', function (string $action) {
     $panel->call($action)->assertForbidden();
 
     expect($order->fresh()->status)->toBe(OrderStatus::Paid);
-})->with(['ship', 'correctTrackingCode', 'deliver', 'cancel', 'refund', 'registerReturn']);
+})->with(['ship', 'correctTrackingCode', 'deliver', 'cancel', 'refund', 'registerReturn', 'confirmReturn']);
 
 it('shows a payment that does not match the charge', function () {
     $order = Order::factory()->create(['total_cents' => 10_000]);
