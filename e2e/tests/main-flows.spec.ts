@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Dialog } from '@playwright/test';
 import { artisan, DEV_LOGIN, ensureStock, expectFocusedError, expectLayoutIntact, expectNoError, expectNoServerError, shot, shotOfMail, signIn, uniqueSuffix, waitForMail, video } from './helpers';
 
 test.describe.configure({ mode: 'serial' });
@@ -156,7 +156,7 @@ test('a visitor signs up, buys with a coupon and sees the payment approved', vid
     await shot(page, info, '11-my-orders');
 });
 
-test('the back office ships, delivers, returns, cancels and refunds orders', video('pedidos-no-painel'), async ({ page }, info) => {
+test('the back office ships, delivers, returns, cancels and refunds orders', video('pedidos-no-painel'), async ({ page, request }, info) => {
     const paidOrder = async (): Promise<string> => {
         await signIn(page, 'cliente@example.com', 'password');
         await page.goto('/produto/smartphone-lite-64-gb');
@@ -214,10 +214,27 @@ test('the back office ships, delivers, returns, cancels and refunds orders', vid
     await expect(page.getByRole('status').filter({ hasText: 'Entrega registrada.' })).toBeFocused();
     await expect(page.getByText('AA123456785BR')).toBeVisible();
     await shot(page, info, '11d-admin-order-delivered');
-    await page.getByLabel('Motivo da devolução').fill('Cliente desistiu da compra');
-    page.once('dialog', (dialog) => void dialog.accept());
+    // Without a reason the form is refused before any confirmation is asked.
+    const asked: string[] = [];
+    const unexpected = (dialog: Dialog) => {
+        asked.push(dialog.message());
+        void dialog.dismiss();
+    };
+    page.on('dialog', unexpected);
+    const reason = page.getByLabel('Motivo da devolução');
     await page.getByRole('button', { name: 'Registrar devolução' }).click();
+    await expect(reason).toHaveAttribute('aria-invalid', 'true');
+    await expect(reason).toHaveAccessibleDescription('O campo motivo da devolução é obrigatório.');
+    page.off('dialog', unexpected);
+    expect(asked).toEqual([]);
+    await reason.fill('Cliente desistiu da compra');
+    const confirmation = page.waitForEvent('dialog');
+    await page.getByRole('button', { name: 'Registrar devolução' }).click();
+    const dialog = await confirmation;
+    expect(dialog.message()).toContain(`Registrar a devolução do pedido ${shipped}?`);
+    await dialog.accept();
     await expect(page.getByRole('status').filter({ hasText: 'Devolução registrada.' })).toBeFocused();
+    await expect(reason).toHaveCount(0);
     await expect(page.getByText(/Devolvido em \d/)).toBeVisible();
     await expect(page.getByRole('button', { name: 'Registrar reembolso feito' })).toBeVisible();
     await shot(page, info, '11d2-admin-order-returned');
@@ -231,6 +248,17 @@ test('the back office ships, delivers, returns, cancels and refunds orders', vid
     await page.getByRole('button', { name: 'Registrar reembolso feito' }).click();
     await expect(page.getByRole('status').filter({ hasText: 'Reembolso registrado.' })).toBeFocused();
     await expect(page.getByText(/Reembolsado em \d/)).toBeVisible();
+
+    // The customer is told by e-mail and sees the return on the order page.
+    await shotOfMail(page, info, await waitForMail(request, `subject:"Devolução do pedido ${shipped} registrada"`), '11d3-mail-order-returned');
+    await page.getByRole('button', { name: 'Sair' }).click();
+    await signIn(page, 'cliente@example.com', 'password');
+    await page.goto(`/pedidos/${shipped}`);
+    await expect(page.getByText('Devolvido', { exact: true }).first()).toBeVisible();
+    await expect(page.getByText(/Devolvido em \d{2}\/\d{2}\/\d{4}/)).toBeVisible();
+    await expect(page.getByText('O valor pago será devolvido')).toBeVisible();
+    await expectNoServerError(page);
+    await shot(page, info, '11d4-customer-order-returned');
 });
 
 test('an admin handles categories and coupons and writes the newsletter', video('categorias-cupons-e-newsletter'), async ({ page, request }, info) => {
