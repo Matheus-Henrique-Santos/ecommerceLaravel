@@ -628,7 +628,8 @@
               "paid",
               "shipped",
               "delivered",
-              "cancelled"
+              "cancelled",
+              "returned"
             ]
           },
           "label": {
@@ -786,6 +787,14 @@
             ],
             "format": "date-time",
             "description": "Recebimento pelo cliente."
+          },
+          "returned_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Devolução registrada pela loja (desistência ou defeito)."
           },
           "tracking_code": {
             "type": [

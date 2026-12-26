@@ -5,6 +5,7 @@ use App\Enums\PaymentStatus;
 use App\Enums\Role;
 use App\Livewire\Admin\Orders\OrderPanel;
 use App\Livewire\Admin\Orders\OrderTable;
+use App\Models\Coupon;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Payment;
@@ -13,8 +14,13 @@ use App\Models\Product;
 use App\Models\User;
 use App\Notifications\Orders\NewOrderReceived;
 use App\Notifications\Orders\OrderCancellation;
+use App\Notifications\Orders\OrderReturnRecorded;
 use App\Notifications\Orders\OrderSent;
 use App\Orders\CancelOrder;
+use App\Orders\DeliverOrder;
+use App\Orders\InvalidOrderTransition;
+use App\Orders\ReturnOrder;
+use App\Orders\ShipOrder;
 use App\Payments\HandlePaymentNotification;
 use App\Payments\PaymentNotification;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -33,6 +39,16 @@ function paidOrder(int $quantity = 2): Order
     $product = Product::factory()->create(['stock' => 5]);
     OrderItem::factory()->for($order)->for($product)->create(['quantity' => $quantity]);
     approve(Payment::factory()->for($order)->create());
+
+    return $order->fresh();
+}
+
+/** A paid order that reached the customer. */
+function deliveredOrder(int $quantity = 2): Order
+{
+    $order = paidOrder($quantity);
+    app(ShipOrder::class)->handle($order);
+    app(DeliverOrder::class)->handle($order);
 
     return $order->fresh();
 }
@@ -131,7 +147,133 @@ it('ships and delivers a paid order, and the customer follows it', function () {
     $this->travelTo('2026-12-28 02:59:00');
     $panel->call('$refresh')->assertSee('27/12/2026');
     $this->travelTo('2026-12-28 03:01:00');
-    $panel->call('$refresh')->assertDontSee('desistir da compra')->assertSee('Nada a fazer neste pedido.');
+    // Past the seven days a return is still recorded (a defect), with a warning.
+    $panel->call('$refresh')->assertDontSee('desistir da compra')->assertSee('O prazo de desistência acabou em 27/12/2026')
+        ->assertSee('Registrar devolução')->assertSeeHtml('fora do prazo de desistência');
+});
+
+it('records the return of a delivered order, gives the stock back and keeps the refund pending until it is recorded', function () {
+    $order = deliveredOrder(quantity: 2);
+    $payment = $order->payment;
+    $product = $order->items->first()->product;
+    expect($product->fresh()->stock)->toBe(5);
+
+    $panel = Livewire::actingAs($this->admin)->test(OrderPanel::class, ['order' => $order])
+        ->assertSee('desistir da compra até')
+        ->assertDontSeeHtml('fora do prazo de desistência')
+        ->assertSeeHtml('O valor pago terá de ser devolvido ao cliente.')
+        ->assertSet('returnRestock', true)
+        ->set('returnReason', '  Desistiu da compra  ')
+        ->call('registerReturn')
+        ->assertHasNoErrors()
+        ->assertSee('Devolução registrada. Os itens voltaram ao estoque e o cliente foi avisado por e-mail.')
+        ->assertSee('Motivo da devolução: Desistiu da compra')
+        ->assertSee("Registrada por {$this->admin->name}.")
+        ->assertSee('O pedido foi devolvido.')
+        ->assertSee('Registrar reembolso feito')
+        ->assertDontSee('Cancelar pedido');
+
+    expect($order->fresh())
+        ->status->toBe(OrderStatus::Returned)
+        ->returned_at->not->toBeNull()
+        ->returned_by->toBe($this->admin->id)
+        ->return_reason->toBe('Desistiu da compra')
+        ->return_restocked->toBeTrue()
+        ->and($product->fresh()->stock)->toBe(7)
+        ->and($payment->fresh()->status)->toBe(PaymentStatus::Approved)
+        ->and(Order::query()->refundPending()->pluck('number')->all())->toBe([$order->number]);
+
+    Notification::assertSentTo($order->user, OrderReturnRecorded::class, function (OrderReturnRecorded $n, array $channels, User $to) use ($order) {
+        $mail = $n->toMail($to);
+
+        return $mail->subject === "Devolução do pedido {$order->number} registrada"
+            && str_contains((string) $mail->render(), 'O valor pago será devolvido');
+    });
+
+    $this->actingAs($order->user)->get(route('orders.show', $order))
+        ->assertSee('Devolvido em')->assertSee('O valor pago será devolvido');
+
+    // Listed with the other refunds to make, and closed by the same form.
+    Livewire::actingAs($this->admin)->test(OrderTable::class)->set('status', OrderTable::REFUND_PENDING)
+        ->assertViewHas('orders', fn (LengthAwarePaginator $orders) => listedOrders($orders) === [$order->number]);
+
+    $panel->call('refund')->assertSee('Reembolso registrado.')->assertSee('Nada a fazer neste pedido.');
+
+    expect($payment->fresh())->status->toBe(PaymentStatus::Refunded)->refunded_cents->toBe($payment->amount_cents)
+        ->and(Order::query()->refundPending()->count())->toBe(0);
+});
+
+it('keeps a damaged return out of the stock', function () {
+    $order = deliveredOrder(quantity: 2);
+
+    Livewire::actingAs($this->admin)->test(OrderPanel::class, ['order' => $order])
+        ->set('returnReason', 'Chegou quebrado')
+        ->set('returnRestock', false)
+        ->call('registerReturn')
+        ->assertSee('Devolução registrada. Os itens não voltaram ao estoque')
+        ->assertSee('Os itens não voltaram ao estoque.');
+
+    expect($order->fresh())->status->toBe(OrderStatus::Returned)->return_restocked->toBeFalse()
+        ->and($order->items->first()->product->fresh()->stock)->toBe(5);
+});
+
+it('asks why the order came back', function (string $reason) {
+    $order = deliveredOrder();
+
+    Livewire::actingAs($this->admin)->test(OrderPanel::class, ['order' => $order])
+        ->set('returnReason', $reason)
+        ->call('registerReturn')
+        ->assertHasErrors('returnReason');
+
+    expect($order->fresh()->status)->toBe(OrderStatus::Delivered);
+    Notification::assertNotSentTo($order->user, OrderReturnRecorded::class);
+})->with([
+    'empty' => [''],
+    'only spaces' => ['   '],
+    'too long' => [str_repeat('a', ReturnOrder::MAX_REASON_LENGTH + 1)],
+]);
+
+it('gives the coupon use back and leaves the returned sale out of the month', function () {
+    $this->travelTo('2026-12-15 15:00:00');
+    $coupon = Coupon::factory()->create(['times_used' => 1, 'once_per_customer' => true]);
+    $order = deliveredOrder();
+    $order->forceFill(['coupon_id' => $coupon->id])->save();
+
+    $received = fn () => $this->actingAs($this->admin)->get(route('admin.dashboard'))->viewData('receivedThisMonth')->cents;
+    expect($received())->toBe($order->payment->amount_cents);
+
+    app(ReturnOrder::class)->handle($order, $this->admin, 'Desistiu', restock: true);
+
+    expect($coupon->fresh()->times_used)->toBe(0)
+        ->and($received())->toBe(0)
+        ->and($this->actingAs($this->admin)->get(route('admin.dashboard'))->viewData('refundsPending'))->toBe(1);
+});
+
+it('only returns a delivered order, and only once', function (OrderStatus $status) {
+    $order = paidOrder();
+    $order->forceFill(['status' => $status])->save();
+
+    expect(fn () => app(ReturnOrder::class)->handle($order, $this->admin, 'Desistiu', restock: true))
+        ->toThrow(InvalidOrderTransition::class);
+
+    expect($order->fresh()->status)->toBe($status)
+        ->and($order->items->first()->product->fresh()->stock)->toBe(5);
+
+    Livewire::actingAs($this->admin)->test(OrderPanel::class, ['order' => $order->fresh()])
+        ->assertDontSee('Registrar devolução');
+})->with([OrderStatus::Pending, OrderStatus::Paid, OrderStatus::Shipped, OrderStatus::Cancelled, OrderStatus::Returned]);
+
+it('does not return twice an order returned on another screen', function () {
+    $order = deliveredOrder(quantity: 2);
+    $panel = Livewire::actingAs($this->admin)->test(OrderPanel::class, ['order' => $order]);
+
+    app(ReturnOrder::class)->handle($order->fresh(), $this->admin, 'Desistiu', restock: true);
+
+    $panel->set('returnReason', 'Desistiu')->call('registerReturn')
+        ->assertSee('O pedido agora está "Devolvido". O pedido foi alterado em outra tela');
+
+    expect($order->items->first()->product->fresh()->stock)->toBe(7);
+    Notification::assertSentToTimes($order->user, OrderReturnRecorded::class, 1);
 });
 
 it('refuses a tracking code the column cannot hold', function () {
@@ -248,13 +390,13 @@ it('checks the permission again on every action', function (string $action) {
     $order = paidOrder();
     $panel = Livewire::actingAs($this->admin)->test(OrderPanel::class, ['order' => $order]);
 
-    $panel->set('refundAmount', '10,00');
+    $panel->set('refundAmount', '10,00')->set('returnReason', 'Desistiu');
     $this->admin->forceFill(['role' => Role::Customer])->save();
 
     $panel->call($action)->assertForbidden();
 
     expect($order->fresh()->status)->toBe(OrderStatus::Paid);
-})->with(['ship', 'correctTrackingCode', 'deliver', 'cancel', 'refund']);
+})->with(['ship', 'correctTrackingCode', 'deliver', 'cancel', 'refund', 'registerReturn']);
 
 it('shows a payment that does not match the charge', function () {
     $order = Order::factory()->create(['total_cents' => 10_000]);

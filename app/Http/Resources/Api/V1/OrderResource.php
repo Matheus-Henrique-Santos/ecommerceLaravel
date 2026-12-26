@@ -30,6 +30,7 @@ class OrderResource extends JsonResource
             'placed_at' => $this->placed_at->toIso8601String(),
             'shipped_at' => $this->shipped_at?->toIso8601String(),
             'delivered_at' => $this->delivered_at?->toIso8601String(),
+            'returned_at' => $this->returned_at?->toIso8601String(),
             'tracking_code' => $this->tracking_code,
             'coupon_code' => $this->coupon_code,
             'subtotal' => $this->subtotal()->toArray(),

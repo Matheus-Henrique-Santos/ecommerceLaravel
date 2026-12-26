@@ -9,6 +9,7 @@ use App\Models\Order;
 use App\Orders\CancelOrder;
 use App\Orders\DeliverOrder;
 use App\Orders\InvalidOrderTransition;
+use App\Orders\ReturnOrder;
 use App\Orders\ShipOrder;
 use App\Payments\RefundNotDue;
 use App\Payments\RegisterRefund;
@@ -22,7 +23,7 @@ use Livewire\Component;
 
 /**
  * One order in the back office, with what can be done to it now: ship,
- * confirm the delivery, cancel or record the refund. The rules live in the
+ * confirm the delivery, cancel, record the return or the refund. The rules live in the
  * action classes, which read the order again under a lock; a page left open
  * while someone else changed the order gets a message instead of an error.
  */
@@ -43,6 +44,11 @@ class OrderPanel extends Component
     public string $trackingCode = '';
 
     public string $refundAmount = '';
+
+    public string $returnReason = '';
+
+    /** Off when the product came back damaged and cannot be sold again. */
+    public bool $returnRestock = true;
 
     /** An amount other than the one received, typed once and waiting to be confirmed. */
     #[Locked]
@@ -85,6 +91,27 @@ class OrderPanel extends Component
         );
     }
 
+    public function registerReturn(ReturnOrder $returnOrder): void
+    {
+        $this->returnReason = trim($this->returnReason);
+
+        $this->validate(
+            [
+                'returnReason' => ['required', 'string', 'max:'.ReturnOrder::MAX_REASON_LENGTH],
+                'returnRestock' => ['boolean'],
+            ],
+            attributes: ['returnReason' => 'motivo da devolução'],
+        );
+
+        $restock = $this->returnRestock;
+
+        $this->perform(
+            fn () => $returnOrder->handle($this->order, auth()->user(), $this->returnReason, $restock, OrderStatus::from($this->shownStatus)),
+            ($restock ? 'Devolução registrada. Os itens voltaram ao estoque' : 'Devolução registrada. Os itens não voltaram ao estoque')
+                .' e o cliente foi avisado por e-mail.',
+        );
+    }
+
     public function refund(RegisterRefund $registerRefund): void
     {
         $this->validate(
@@ -116,7 +143,7 @@ class OrderPanel extends Component
 
     public function render(): View
     {
-        $this->order->loadMissing(['items', 'payment.refundedBy']);
+        $this->order->loadMissing(['items', 'payment.refundedBy', 'returnedBy']);
 
         return view('livewire.admin.orders.order-panel', [
             'received' => $this->order->payment?->receivedInstead(),
@@ -157,6 +184,8 @@ class OrderPanel extends Component
         $this->shownStatus = $order->status->value;
         $this->trackingCode = (string) $order->tracking_code;
         $this->unusualRefundCents = null;
+        $this->returnReason = '';
+        $this->returnRestock = true;
 
         if ($order->isRefundPending() && $order->payment !== null) {
             $this->refundAmount = PriceInput::fromCents(($order->payment->receivedInstead() ?? $order->payment->amount())->cents);

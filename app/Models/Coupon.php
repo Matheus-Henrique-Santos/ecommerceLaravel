@@ -165,7 +165,7 @@ class Coupon extends Model
     }
 
     /**
-     * Gives back a use when an order is cancelled; never goes below zero.
+     * Gives back a use when an order is cancelled or returned; never goes below zero.
      */
     public function releaseUse(): void
     {
@@ -179,7 +179,7 @@ class Coupon extends Model
     {
         return $this->orders()
             ->where('user_id', $customer->id)
-            ->where('status', '!=', OrderStatus::Cancelled)
+            ->whereNotIn('status', OrderStatus::undone())
             ->exists();
     }
 
