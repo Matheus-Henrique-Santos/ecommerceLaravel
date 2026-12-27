@@ -244,8 +244,21 @@ test('the back office ships, delivers, returns, cancels and refunds orders', vid
     await page.getByRole('button', { name: 'Cancelar pedido' }).click();
     await expect(page.getByRole('status').filter({ hasText: 'Pedido cancelado.' })).toBeFocused();
     await shot(page, info, '11e-admin-order-refund');
-    page.once('dialog', (dialog) => void dialog.accept());
+    // Asked with the amount, and only after it is valid: an empty amount shows the error and asks nothing.
+    const amount = page.getByLabel('Valor devolvido');
+    const received = await amount.inputValue();
+    await amount.fill('');
+    page.on('dialog', unexpected);
     await page.getByRole('button', { name: 'Registrar reembolso feito' }).click();
+    await expect(amount).toHaveAttribute('aria-invalid', 'true');
+    page.off('dialog', unexpected);
+    expect(asked).toEqual([]);
+    await amount.fill(received);
+    const refundConfirmation = page.waitForEvent('dialog');
+    await page.getByRole('button', { name: 'Registrar reembolso feito' }).click();
+    const refundDialog = await refundConfirmation;
+    expect(refundDialog.message()).toBe(`Confirmar que R$ ${received} já foi devolvido ao cliente? Não dá para desfazer.`);
+    await refundDialog.accept();
     await expect(page.getByRole('status').filter({ hasText: 'Reembolso registrado.' })).toBeFocused();
     await expect(page.getByText(/Reembolsado em \d/)).toBeVisible();
 
@@ -257,6 +270,8 @@ test('the back office ships, delivers, returns, cancels and refunds orders', vid
     await expect(page.getByText('Devolvido', { exact: true }).first()).toBeVisible();
     await expect(page.getByText(/Devolvido em \d{2}\/\d{2}\/\d{4}/)).toBeVisible();
     await expect(page.getByText('O valor pago será devolvido')).toBeVisible();
+    await expect(page.getByText('Recebido — será reembolsado')).toBeVisible();
+    await expect(page.getByText('Aprovado', { exact: true })).toHaveCount(0);
     await expectNoServerError(page);
     await shot(page, info, '11d4-customer-order-returned');
 });

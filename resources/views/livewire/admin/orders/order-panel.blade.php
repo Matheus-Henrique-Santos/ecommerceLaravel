@@ -61,7 +61,9 @@
             </div>
         @elseif ($order->isRefundPending())
             <p>{{ $order->status === OrderStatus::Returned ? 'O pedido foi devolvido.' : 'O pedido foi cancelado, mas o pagamento entrou.' }} Devolva <strong>{{ ($received ?? $payment->amount())->format() }}</strong> ao cliente fora da loja (a loja não movimenta dinheiro) e registre aqui. Confira no extrato o valor creditado: um boleto pago com atraso inclui multa e juros.</p>
-            <form wire:key="refund-form" wire:submit="refund" wire:confirm="O valor já foi devolvido ao cliente?" class="admin-form" novalidate>
+            {{-- Asked with the amount, and only after it is valid (refund → refund-ready → confirmRefund). --}}
+            <form wire:key="refund-form" wire:submit="refund" class="admin-form" novalidate
+                  x-data x-on:refund-ready.window="if (window.confirm($event.detail.message)) $wire.confirmRefund()">
                 <label>
                     Valor devolvido (R$)
                     <input type="text" inputmode="decimal" wire:model="refundAmount" required @error('refundAmount') aria-invalid="true" aria-describedby="refund-amount-error" @enderror>
