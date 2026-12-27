@@ -129,6 +129,25 @@ class Order extends Model
     }
 
     /**
+     * The payment as the customer reads it: an approved payment of an order
+     * cancelled or returned is money still to be given back, not just "Aprovado".
+     *
+     * @return array{label: string, tone: string}|null label and CSS modifier
+     */
+    public function customerPaymentStatus(): ?array
+    {
+        if ($this->payment === null) {
+            return null;
+        }
+
+        if ($this->isRefundPending() && $this->payment->status === PaymentStatus::Approved) {
+            return ['label' => 'Recebido — será reembolsado', 'tone' => 'refund-pending'];
+        }
+
+        return ['label' => $this->payment->status->label(), 'tone' => $this->payment->status->value];
+    }
+
+    /**
      * Back-office search: part of the number, or of the customer's name or e-mail.
      *
      * @param  Builder<self>  $query
