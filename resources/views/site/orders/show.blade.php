@@ -26,7 +26,8 @@
     @endif
     @if ($order->payment)
         <p>
-            Pagamento: <span class="order-status is-{{ $order->payment->status->value }}">{{ $order->payment->status->label() }}</span>
+            @php($paymentStatus = $order->customerPaymentStatus())
+            Pagamento: <span class="order-status is-{{ $paymentStatus['tone'] }}">{{ $paymentStatus['label'] }}</span>
             <span class="product-sku">{{ $order->payment->reference }}</span>
         </p>
 

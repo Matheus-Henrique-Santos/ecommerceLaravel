@@ -211,7 +211,7 @@ it('records the return of a delivered order, gives the stock back and keeps the 
     Livewire::actingAs($this->admin)->test(OrderTable::class)->set('status', OrderTable::REFUND_PENDING)
         ->assertViewHas('orders', fn (LengthAwarePaginator $orders) => listedOrders($orders) === [$order->number]);
 
-    $panel->call('refund')->assertSee('Reembolso registrado.')->assertSee('Nada a fazer neste pedido.');
+    $panel->call('refund')->assertDispatched('refund-ready')->call('confirmRefund')->assertSee('Reembolso registrado.')->assertSee('Nada a fazer neste pedido.');
 
     expect($payment->fresh())->status->toBe(PaymentStatus::Refunded)->refunded_cents->toBe($payment->amount_cents)
         ->and(Order::query()->refundPending()->count())->toBe(0);
@@ -320,7 +320,7 @@ it('cancels a paid order, gives the stock back and keeps the refund pending unti
         (string) $n->toMail($to)->render(), 'O valor pago será devolvido',
     ));
 
-    $panel->call('refund')->assertSee('Reembolso registrado.')->assertSee('Nada a fazer neste pedido.');
+    $panel->call('refund')->assertDispatched('refund-ready')->call('confirmRefund')->assertSee('Reembolso registrado.')->assertSee('Nada a fazer neste pedido.');
 
     expect($payment->fresh())->status->toBe(PaymentStatus::Refunded)->refunded_at->not->toBeNull()
         ->refunded_cents->toBe($payment->amount_cents)->refunded_by->toBe($this->admin->id)
@@ -343,17 +343,58 @@ it('records the refund of a charge paid after the cancellation, for the amount t
         ->set('refundAmount', 'tudo')
         ->call('refund')
         ->assertHasErrors('refundAmount')
+        ->assertNotDispatched('refund-ready')
         // Not what came in: asked again before it is recorded.
         ->set('refundAmount', '41,25')
         ->call('refund')
         ->assertHasErrors('refundAmount')
+        ->assertNotDispatched('refund-ready')
         ->assertSee('O valor recebido foi R$ 40,00.')
         ->call('refund')
+        ->assertHasNoErrors()
+        ->assertDispatched('refund-ready', message: 'Confirmar que R$ 41,25 já foi devolvido ao cliente? Não dá para desfazer.')
+        ->call('confirmRefund')
         ->assertHasNoErrors()
         ->assertSee('Reembolso registrado.')
         ->assertSee("R$ 41,25), registrado por {$this->admin->name}");
 
     expect($payment->fresh())->status->toBe(PaymentStatus::Refunded)->refunded_cents->toBe(4_125);
+});
+
+it('asks to confirm the refund only after the amount is valid, and checks it again on confirming', function () {
+    $order = paidOrder();
+    $payment = $order->payment;
+    app(CancelOrder::class)->handle($order->fresh());
+
+    $panel = Livewire::actingAs($this->admin)->test(OrderPanel::class, ['order' => $order->fresh()])
+        ->set('refundAmount', '')
+        ->call('refund')
+        ->assertHasErrors('refundAmount')
+        ->assertNotDispatched('refund-ready');
+
+    // Emptied between the confirmation and the request: refused, nothing recorded.
+    $panel->call('confirmRefund')->assertHasErrors('refundAmount')->assertDontSee('Reembolso registrado.');
+    expect($payment->fresh()->status)->toBe(PaymentStatus::Approved);
+
+    // An amount other than the received one cannot skip the second send by calling confirmRefund directly.
+    $panel->set('refundAmount', '1,00')->call('confirmRefund')->assertHasErrors('refundAmount');
+    expect($payment->fresh()->status)->toBe(PaymentStatus::Approved);
+});
+
+it('shows the customer an approved payment of a cancelled order as still to be refunded', function () {
+    $order = paidOrder();
+    app(CancelOrder::class)->handle($order->fresh());
+
+    $this->actingAs($order->user)->get(route('orders.show', $order))
+        ->assertSee('Recebido — será reembolsado')
+        ->assertSee('is-refund-pending', false)
+        ->assertDontSee('>Aprovado<', false);
+
+    $order->payment->forceFill(['status' => PaymentStatus::Refunded, 'refunded_at' => now()])->save();
+
+    $this->actingAs($order->user)->get(route('orders.show', $order))
+        ->assertSee('Reembolsado')
+        ->assertDontSee('Recebido — será reembolsado');
 });
 
 it('does not offer nor accept the refund of an order that was not cancelled after paid', function (OrderStatus $status, ?PaymentStatus $payment) {
@@ -366,6 +407,9 @@ it('does not offer nor accept the refund of an order that was not cancelled afte
         ->assertDontSee('Registrar reembolso feito')
         ->set('refundAmount', '10,00')
         ->call('refund')
+        ->assertNotDispatched('refund-ready')
+        ->assertSee('Este pedido não tem valor a devolver.')
+        ->call('confirmRefund')
         ->assertSee('Este pedido não tem valor a devolver.');
 
     expect($order->payment()->value('status'))->toBe($payment);
@@ -412,7 +456,7 @@ it('checks the permission again on every action', function (string $action) {
     $panel->call($action)->assertForbidden();
 
     expect($order->fresh()->status)->toBe(OrderStatus::Paid);
-})->with(['ship', 'correctTrackingCode', 'deliver', 'cancel', 'refund', 'registerReturn', 'confirmReturn']);
+})->with(['ship', 'correctTrackingCode', 'deliver', 'cancel', 'refund', 'confirmRefund', 'registerReturn', 'confirmReturn']);
 
 it('shows a payment that does not match the charge', function () {
     $order = Order::factory()->create(['total_cents' => 10_000]);

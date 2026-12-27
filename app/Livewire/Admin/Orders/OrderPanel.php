@@ -121,26 +121,36 @@ class OrderPanel extends Component
         );
     }
 
-    public function refund(RegisterRefund $registerRefund): void
+    /**
+     * Like the return: submitting only checks the amount, and the browser asks
+     * to confirm it (with the amount) after "refund-ready", then calls
+     * confirmRefund. An order with nothing to refund any more (changed on
+     * another screen) gets the message without being asked.
+     */
+    public function refund(): void
     {
-        $this->validate(
-            ['refundAmount' => ['required', 'string', function (string $attribute, mixed $value, Closure $fail): void {
-                if ((PriceInput::toCents((string) $value, self::MAX_REFUND_CENTS) ?? 0) < 1) {
-                    $fail('Informe o valor devolvido, por exemplo 1.299,90.');
-                }
-            }]],
-            attributes: ['refundAmount' => 'valor devolvido'],
-        );
+        Gate::authorize('manage', $this->order);
 
-        $cents = (int) PriceInput::toCents($this->refundAmount, self::MAX_REFUND_CENTS);
-        $payment = $this->order->payment;
-        $received = $this->order->isRefundPending() ? $payment?->receivedInstead() ?? $payment?->amount() : null;
+        $cents = $this->checkedRefundCents();
+        if ($cents === null) {
+            return;
+        }
 
-        // A typo would close the refund for good, so a different amount is asked twice.
-        if ($received !== null && $cents !== $received->cents && $cents !== $this->unusualRefundCents) {
-            $this->unusualRefundCents = $cents;
-            $this->addError('refundAmount', "O valor recebido foi {$received->format()}. Se devolveu mesmo ".Money::fromCents($cents)->format().', registre de novo para confirmar.');
+        if (! $this->order->isRefundPending()) {
+            $this->perform(fn () => throw new RefundNotDue, '');
 
+            return;
+        }
+
+        $this->dispatch('refund-ready', message: 'Confirmar que '.Money::fromCents($cents)->format().' já foi devolvido ao cliente? Não dá para desfazer.');
+    }
+
+    public function confirmRefund(RegisterRefund $registerRefund): void
+    {
+        Gate::authorize('manage', $this->order);
+
+        $cents = $this->checkedRefundCents();
+        if ($cents === null) {
             return;
         }
 
@@ -177,6 +187,36 @@ class OrderPanel extends Component
         }
 
         $this->show($this->order->fresh() ?? $this->order);
+    }
+
+    /**
+     * The amount typed, or null with the error on the field. A typo would close
+     * the refund for good, so an amount other than the one received has to be
+     * sent twice.
+     */
+    private function checkedRefundCents(): ?int
+    {
+        $this->validate(
+            ['refundAmount' => ['required', 'string', function (string $attribute, mixed $value, Closure $fail): void {
+                if ((PriceInput::toCents((string) $value, self::MAX_REFUND_CENTS) ?? 0) < 1) {
+                    $fail('Informe o valor devolvido, por exemplo 1.299,90.');
+                }
+            }]],
+            attributes: ['refundAmount' => 'valor devolvido'],
+        );
+
+        $cents = (int) PriceInput::toCents($this->refundAmount, self::MAX_REFUND_CENTS);
+        $payment = $this->order->payment;
+        $received = $this->order->isRefundPending() ? $payment?->receivedInstead() ?? $payment?->amount() : null;
+
+        if ($received !== null && $cents !== $received->cents && $cents !== $this->unusualRefundCents) {
+            $this->unusualRefundCents = $cents;
+            $this->addError('refundAmount', "O valor recebido foi {$received->format()}. Se devolveu mesmo ".Money::fromCents($cents)->format().', registre de novo para confirmar.');
+
+            return null;
+        }
+
+        return $cents;
     }
 
     private function validateReturn(): void
