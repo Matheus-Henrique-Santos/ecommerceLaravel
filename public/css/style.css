@@ -618,6 +618,15 @@ main input[aria-invalid="true"], main select[aria-invalid="true"], main textarea
 .admin-order .product-sku { overflow-wrap: anywhere; }
 .admin-order .return-reason { margin-top: -8px; white-space: pre-line; overflow-wrap: anywhere; }
 .admin-form textarea { resize: vertical; }
+.admin-form .return-lines { display: flex; flex-direction: column; gap: 12px; margin: 0; padding: 12px; border: 1px solid var(--cor-borda-campo); border-radius: 4px; }
+.admin-form .return-lines legend { padding: 0 4px; font-weight: 600; }
+.admin-form .return-lines .form-hint { margin: 0; }
+.admin-form .return-line { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 4px 16px; }
+.admin-form .return-line input[type="number"] { width: 6rem; }
+.admin-form .return-line .form-error { grid-column: 1 / -1; margin: 0; }
+.admin-order .order-return { margin: 12px 0; padding: 12px; border-left: 3px solid var(--cor-borda-campo); }
+.admin-order .order-return p { margin: 8px 0; }
+.admin-order .return-items { margin: 8px 0; padding-left: 20px; }
 .admin-order .cart-remove { padding-left: 0; }
 .admin-order .cart-summary h2:first-child { margin-top: 0; }
 .admin-stats + p { margin-top: 16px; }

@@ -21,8 +21,11 @@
             @endif
         </p>
     @endif
+    @if ($order->status === \App\Enums\OrderStatus::PartiallyReturned)
+        <p>Parte dos itens voltou para a loja: {{ \App\ValueObjects\Money::fromCents($order->returned_cents)->format() }} em itens devolvidos.</p>
+    @endif
     @if ($order->isRefundPending())
-        <p>O valor pago será devolvido. Entraremos em contato por e-mail.</p>
+        <p>{{ $order->status === \App\Enums\OrderStatus::PartiallyReturned ? 'O valor dos itens devolvidos será devolvido.' : 'O valor pago será devolvido.' }} Entraremos em contato por e-mail.</p>
     @endif
     @if ($order->payment)
         <p>
@@ -79,7 +82,7 @@
                     <tr>
                         <td class="order-line">{{ $item->product_name }} <span class="product-sku">{{ $item->sku }}</span></td>
                         <td data-label="Preço">{{ $item->unitPrice()->format() }}</td>
-                        <td data-label="Quantidade">{{ $item->quantity }}</td>
+                        <td data-label="Quantidade">{{ $item->quantity }}{{ $item->returned_quantity > 0 ? ' ('.$item->returned_quantity.' devolvida'.($item->returned_quantity > 1 ? 's' : '').')' : '' }}</td>
                         <td data-label="Subtotal">{{ $item->subtotal()->format() }}</td>
                     </tr>
                 @endforeach

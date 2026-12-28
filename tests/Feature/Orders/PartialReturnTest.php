@@ -3,12 +3,14 @@
 use App\Enums\OrderStatus;
 use App\Enums\PaymentStatus;
 use App\Events\OrderReturned;
+use App\Livewire\Admin\Orders\OrderPanel;
 use App\Models\Coupon;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Payment;
 use App\Models\Product;
 use App\Models\User;
+use App\Notifications\Orders\OrderReturnRecorded;
 use App\Orders\InvalidOrderTransition;
 use App\Orders\InvalidReturn;
 use App\Orders\ReturnOrder;
@@ -18,6 +20,8 @@ use App\Payments\RegisterRefund;
 use App\ValueObjects\Money;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Notification;
+use Laravel\Sanctum\Sanctum;
+use Livewire\Livewire;
 
 beforeEach(function () {
     Notification::fake();
@@ -167,4 +171,63 @@ it('takes the value of the returned units out of the money received this month',
 
     expect($received())->toBe(1899 - 949)
         ->and($this->actingAs($this->admin)->get(route('admin.dashboard'))->viewData('refundsPending'))->toBe(1);
+});
+
+it('records a partial return from the panel, item by item, validating before asking', function () {
+    [$order, [$a, $b, $c]] = deliveredOrderOfThree();
+
+    $panel = Livewire::actingAs($this->admin)->test(OrderPanel::class, ['order' => $order])
+        ->assertSet("returnQuantities.{$b->id}", 3)
+        ->set('returnReason', 'Devolveu dois')
+        ->set('returnQuantities', [$a->id => 0, $b->id => 0, $c->id => 0])
+        ->call('registerReturn')
+        ->assertHasErrors(['returnQuantities' => 'Escolha pelo menos uma unidade para devolver.'])
+        ->assertNotDispatched('return-ready')
+        ->set('returnQuantities', [$a->id => 0, $b->id => 4, $c->id => 0])
+        ->call('registerReturn')
+        ->assertHasErrors("returnQuantities.{$b->id}")
+        ->assertNotDispatched('return-ready')
+        ->set('returnQuantities', [$a->id => 0, $b->id => 2, $c->id => 0])
+        ->set("returnDamaged.{$b->id}", false)
+        ->call('registerReturn')
+        ->assertHasNoErrors()
+        ->assertDispatched('return-ready');
+
+    expect($order->fresh()->status)->toBe(OrderStatus::Delivered);
+
+    $panel->call('confirmReturn')
+        ->assertSee('Devolução registrada. Os itens voltaram ao estoque e o cliente foi avisado por e-mail.')
+        ->assertSee('Devolvido em parte')
+        ->assertSee('2 × '.$b->product_name.' — voltou ao estoque')
+        ->assertSee('3 (2 devolvidas)')
+        ->assertSee('Parte do pedido foi devolvida.')
+        ->assertSeeHtml('<strong>R$ 6,32</strong>')
+        ->assertSee('Registrar reembolso feito')
+        ->assertSee('Registrar devolução')
+        ->assertSet('refundAmount', '6,32')
+        ->assertSet("returnQuantities.{$b->id}", 1)
+        ->assertSet('returnReason', '');
+
+    expect($order->fresh())->status->toBe(OrderStatus::PartiallyReturned)->returned_cents->toBe(632);
+
+    Notification::assertSentTo($order->user, OrderReturnRecorded::class, function (OrderReturnRecorded $n, array $channels, User $to) use ($b) {
+        $mail = (string) $n->toMail($to)->render();
+
+        return str_contains($mail, 'Recebemos parte dos itens')
+            && str_contains($mail, '2 × '.e($b->product_name))
+            && str_contains($mail, 'O valor dos itens devolvidos (R$ 6,32) será devolvido.');
+    });
+
+    $this->actingAs($order->user)->get(route('orders.show', $order))
+        ->assertSee('Devolvido em parte')
+        ->assertSee('3 (2 devolvidas)')
+        ->assertSee('R$ 6,32 em itens devolvidos')
+        ->assertSee('O valor dos itens devolvidos será devolvido.');
+
+    Sanctum::actingAs($order->user);
+    $this->getJson(route('api.v1.orders.show', $order->number))
+        ->assertOk()
+        ->assertJsonPath('data.status.value', 'partially_returned')
+        ->assertJsonPath('data.returned', ['cents' => 632, 'formatted' => 'R$ 6,32'])
+        ->assertJsonPath('data.items.1.returned_quantity', 2);
 });

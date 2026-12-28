@@ -19,7 +19,27 @@
         @endif
     </p>
 
-    @if ($order->status === OrderStatus::Returned)
+    @php($itemsById = $order->items->keyBy('id'))
+    @if ($order->returns->isNotEmpty())
+        <section class="order-returns" aria-label="Devoluções">
+            @foreach ($order->returns->sortBy('id') as $return)
+                <div class="order-return" wire:key="return-{{ $return->id }}">
+                    <p><strong>{{ $order->returns->count() > 1 ? 'Devolução '.$loop->iteration.' em ' : 'Devolução em ' }}{{ Order::localTime($return->created_at) }}</strong> · {{ $return->refund()->format() }} a devolver ao cliente</p>
+                    <p><strong>Motivo da devolução:</strong></p>
+                    <p class="return-reason">{{ $return->reason }}</p>
+                    <ul class="return-items">
+                        @foreach ($return->items as $line)
+                            <li>{{ $line->quantity }} × {{ $itemsById[$line->order_item_id]?->product_name }} — {{ $line->restocked ? 'voltou ao estoque' : 'avariado, não voltou ao estoque' }}</li>
+                        @endforeach
+                    </ul>
+                    @if ($return->returnedBy)
+                        <p>Devolução registrada por {{ $return->returnedBy->name }}.</p>
+                    @endif
+                </div>
+            @endforeach
+        </section>
+    @elseif ($order->status === OrderStatus::Returned)
+        {{-- Returned before the returns were recorded item by item. --}}
         <p><strong>Motivo da devolução:</strong></p>
         <p class="return-reason">{{ $order->return_reason }}</p>
         <p>{{ $order->return_restocked ? 'Os itens voltaram ao estoque.' : 'Os itens não voltaram ao estoque.' }}{{ $order->returnedBy ? ' Devolução registrada por '.$order->returnedBy->name.'.' : '' }}</p>
@@ -59,20 +79,8 @@
             <div class="boleto-actions">
                 <button type="button" class="admin-button" wire:click="deliver" wire:loading.attr="disabled" wire:confirm="Confirmar que o cliente recebeu o pedido? Não dá para desfazer.">Marcar como entregue</button>
             </div>
-        @elseif ($order->isRefundPending())
-            <p>{{ $order->status === OrderStatus::Returned ? 'O pedido foi devolvido.' : 'O pedido foi cancelado, mas o pagamento entrou.' }} Devolva <strong>{{ ($received ?? $payment->amount())->format() }}</strong> ao cliente fora da loja (a loja não movimenta dinheiro) e registre aqui. Confira no extrato o valor creditado: um boleto pago com atraso inclui multa e juros.</p>
-            {{-- Asked with the amount, and only after it is valid (refund → refund-ready → confirmRefund). --}}
-            <form wire:key="refund-form" wire:submit="refund" class="admin-form" novalidate
-                  x-data x-on:refund-ready.window="if (window.confirm($event.detail.message)) $wire.confirmRefund()">
-                <label>
-                    Valor devolvido (R$)
-                    <input type="text" inputmode="decimal" wire:model="refundAmount" required @error('refundAmount') aria-invalid="true" aria-describedby="refund-amount-error" @enderror>
-                </label>
-                @error('refundAmount') <p class="form-error" id="refund-amount-error">{{ $message }}</p> @enderror
-                <div class="admin-form-actions">
-                    <button type="submit" wire:loading.attr="disabled">Registrar reembolso feito</button>
-                </div>
-            </form>
+        @elseif ($order->isRefundPending() && ! $order->status->acceptsReturn())
+            @include('livewire.admin.orders.refund-form')
         @elseif ($received && $payment?->status === PaymentStatus::Pending)
             <p class="checkout-alert">
                 O provedor confirmou <strong>{{ $received->format() }}</strong>, mas a cobrança é de {{ $payment->amount()->format() }}, então o pedido não foi aprovado.
@@ -80,7 +88,10 @@
             </p>
         @elseif ($order->status === OrderStatus::Pending)
             <p>Aguardando a confirmação do pagamento. Sem ela, o pedido é cancelado sozinho no fim do prazo.</p>
-        @elseif ($order->status === OrderStatus::Delivered)
+        @elseif ($order->status->acceptsReturn())
+            @if ($order->isRefundPending())
+                @include('livewire.admin.orders.refund-form')
+            @endif
             @php($withinWithdrawal = $order->withdrawalDeadline()?->isFuture())
             @if ($withinWithdrawal)
                 <p>O cliente pode desistir da compra até <strong>{{ $order->withdrawalDeadline()->format('d/m/Y') }}</strong>. Quando os itens voltarem, registre a devolução aqui.</p>
@@ -96,11 +107,27 @@
                     <textarea wire:model="returnReason" rows="3" required maxlength="{{ \App\Orders\ReturnOrder::MAX_REASON_LENGTH }}" @error('returnReason') aria-invalid="true" aria-describedby="return-reason-error" @enderror></textarea>
                 </label>
                 @error('returnReason') <p class="form-error" id="return-reason-error">{{ $message }}</p> @enderror
-                <label class="checkbox">
-                    <input type="checkbox" wire:model="returnRestock" aria-describedby="return-restock-hint">
-                    Os itens voltam ao estoque
-                </label>
-                <p class="form-hint" id="return-restock-hint">Desmarque se os itens voltaram avariados e não podem ser vendidos de novo.</p>
+                <fieldset class="return-lines" @error('returnQuantities') aria-describedby="return-quantities-error" @enderror>
+                    <legend>Itens que voltaram</legend>
+                    <p class="form-hint">Informe quantas unidades de cada item voltaram (0 para as que ficaram com o cliente). Marque "Avariado" se não podem ser vendidas de novo.</p>
+                    @foreach ($order->items as $item)
+                        @continue($item->returnableQuantity() === 0)
+                        <div class="return-line" wire:key="return-line-{{ $item->id }}">
+                            <label>
+                                {{ $item->product_name }} <span class="product-sku">{{ $item->sku }}</span>
+                                <input type="number" min="0" max="{{ $item->returnableQuantity() }}" step="1" inputmode="numeric" wire:model="returnQuantities.{{ $item->id }}"
+                                       aria-describedby="return-line-{{ $item->id }}-left" @error('returnQuantities.'.$item->id) aria-invalid="true" @enderror>
+                            </label>
+                            <span class="form-hint" id="return-line-{{ $item->id }}-left">de {{ $item->returnableQuantity() }} {{ $item->returned_quantity > 0 ? 'que restam' : ($item->quantity > 1 ? 'unidades' : 'unidade') }}</span>
+                            <label class="checkbox">
+                                <input type="checkbox" wire:model="returnDamaged.{{ $item->id }}">
+                                Avariado
+                            </label>
+                            @error('returnQuantities.'.$item->id) <p class="form-error">{{ $message }}</p> @enderror
+                        </div>
+                    @endforeach
+                </fieldset>
+                @error('returnQuantities') <p class="form-error" id="return-quantities-error">{{ $message }}</p> @enderror
                 <div class="admin-form-actions">
                     <button type="submit" wire:loading.attr="disabled">Registrar devolução</button>
                 </div>
@@ -133,7 +160,7 @@
                     <tr wire:key="item-{{ $item->id }}">
                         <td class="order-line">{{ $item->product_name }} <span class="product-sku">{{ $item->sku }}</span></td>
                         <td data-label="Preço">{{ $item->unitPrice()->format() }}</td>
-                        <td data-label="Quantidade">{{ $item->quantity }}</td>
+                        <td data-label="Quantidade">{{ $item->quantity }}{{ $item->returned_quantity > 0 ? ' ('.$item->returned_quantity.' devolvida'.($item->returned_quantity > 1 ? 's' : '').')' : '' }}</td>
                         <td data-label="Subtotal">{{ $item->subtotal()->format() }}</td>
                     </tr>
                 @endforeach

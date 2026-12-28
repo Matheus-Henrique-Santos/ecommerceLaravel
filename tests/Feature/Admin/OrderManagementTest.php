@@ -162,7 +162,8 @@ it('records the return of a delivered order, gives the stock back and keeps the 
         ->assertSee('desistir da compra até')
         ->assertDontSeeHtml('fora do prazo de desistência')
         ->assertSeeHtml('O valor pago terá de ser devolvido ao cliente.')
-        ->assertSet('returnRestock', true)
+        ->assertSet("returnQuantities.{$order->items->first()->id}", 2)
+        ->assertSet("returnDamaged.{$order->items->first()->id}", false)
         ->set('returnReason', '  Desistiu da compra  ')
         ->call('registerReturn')
         ->assertHasNoErrors()
@@ -222,10 +223,10 @@ it('keeps a damaged return out of the stock', function () {
 
     Livewire::actingAs($this->admin)->test(OrderPanel::class, ['order' => $order])
         ->set('returnReason', 'Chegou quebrado')
-        ->set('returnRestock', false)
+        ->set("returnDamaged.{$order->items->first()->id}", true)
         ->call('confirmReturn')
         ->assertSee('Devolução registrada. Os itens não voltaram ao estoque')
-        ->assertSee('Os itens não voltaram ao estoque.');
+        ->assertSee('avariado, não voltou ao estoque');
 
     expect($order->fresh())->status->toBe(OrderStatus::Returned)->return_restocked->toBeFalse()
         ->and($order->items->first()->product->fresh()->stock)->toBe(5);

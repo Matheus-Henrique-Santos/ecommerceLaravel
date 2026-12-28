@@ -3,6 +3,7 @@
 namespace App\Http\Resources\Api\V1;
 
 use App\Models\Order;
+use App\ValueObjects\Money;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -36,6 +37,7 @@ class OrderResource extends JsonResource
             'subtotal' => $this->subtotal()->toArray(),
             'discount' => $this->discount()->toArray(),
             'total' => $this->total()->toArray(),
+            'returned' => Money::fromCents($this->returned_cents)->toArray(),
             'shipping_address' => [
                 'zip_code' => $address->zipCode,
                 'street' => $address->street,

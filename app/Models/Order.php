@@ -39,6 +39,13 @@ class Order extends Model
      */
     protected $guarded = ['*'];
 
+    /**
+     * The database default, also on a model just created.
+     *
+     * @var array<string, mixed>
+     */
+    protected $attributes = ['returned_cents' => 0];
+
     public function getRouteKeyName(): string
     {
         return 'number';

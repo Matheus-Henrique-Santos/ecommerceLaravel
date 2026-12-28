@@ -20,6 +20,13 @@ class OrderItem extends Model
     use HasFactory;
 
     /**
+     * The database default, also on a model just created.
+     *
+     * @var array<string, mixed>
+     */
+    protected $attributes = ['returned_quantity' => 0];
+
+    /**
      * @return BelongsTo<Order, $this>
      */
     public function order(): BelongsTo
