@@ -14,7 +14,7 @@ Itens devolvidos:
 
 @endif
 @if ($refundDue)
-{{ $partial && $refund ? "O valor dos itens devolvidos ({$refund->format()}) será devolvido." : 'O valor pago será devolvido.' }} Entraremos em contato por este e-mail para combinar o reembolso.
+{{ $refund ? "O valor dos itens devolvidos ({$refund->format()}) será devolvido." : 'O valor pago será devolvido.' }} Entraremos em contato por este e-mail para combinar o reembolso.
 @endif
 
 @include('mail.orders.partials.summary')

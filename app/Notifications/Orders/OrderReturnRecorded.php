@@ -12,9 +12,18 @@ use Illuminate\Notifications\Messages\MailMessage;
  */
 final class OrderReturnRecorded extends OrderMailNotification
 {
+    /** More units are still with the customer (read now: the e-mail is rendered later, in a worker). */
+    public bool $partial;
+
+    /** The whole order came back in this one return: the money to give back is all that was paid. */
+    public bool $wholeAtOnce;
+
     public function __construct(Order $order, public ?OrderReturn $return = null)
     {
         parent::__construct($order);
+
+        $this->partial = $order->status->acceptsReturn();
+        $this->wholeAtOnce = ! $this->partial && $order->returns()->count() <= 1;
     }
 
     public function toMail(object $notifiable): MailMessage
@@ -27,9 +36,9 @@ final class OrderReturnRecorded extends OrderMailNotification
             'mail.orders.returned',
             [
                 'refundDue' => $received,
-                'refund' => $received && $return !== null ? $return->refund() : null,
+                'refund' => $received && $return !== null && ! $this->wholeAtOnce ? $return->refund() : null,
                 'returnedItems' => $return === null ? collect() : $return->items,
-                'partial' => $this->order->status->acceptsReturn(),
+                'partial' => $this->partial,
                 'shopUrl' => route('site.shop'),
             ],
         );

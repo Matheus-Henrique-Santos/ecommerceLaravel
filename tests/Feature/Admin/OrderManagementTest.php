@@ -161,7 +161,7 @@ it('records the return of a delivered order, gives the stock back and keeps the 
     $panel = Livewire::actingAs($this->admin)->test(OrderPanel::class, ['order' => $order])
         ->assertSee('desistir da compra até')
         ->assertDontSeeHtml('fora do prazo de desistência')
-        ->assertSeeHtml('O valor pago terá de ser devolvido ao cliente.')
+        ->assertSeeHtml('O valor dos itens devolvidos terá de ser devolvido ao cliente.')
         ->assertSet("returnQuantities.{$order->items->first()->id}", 2)
         ->assertSet("returnDamaged.{$order->items->first()->id}", false)
         ->set('returnReason', '  Desistiu da compra  ')

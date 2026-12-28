@@ -90,7 +90,9 @@
             <p>Aguardando a confirmação do pagamento. Sem ela, o pedido é cancelado sozinho no fim do prazo.</p>
         @elseif ($order->status->acceptsReturn())
             @if ($order->isRefundPending())
+                <h3>Reembolso</h3>
                 @include('livewire.admin.orders.refund-form')
+                <h3>Nova devolução</h3>
             @endif
             @php($withinWithdrawal = $order->withdrawalDeadline()?->isFuture())
             @if ($withinWithdrawal)
@@ -101,7 +103,7 @@
             {{-- The confirmation comes back from the server only after the reason is valid (registerReturn → return-ready). --}}
             <form wire:key="return-form" wire:submit="registerReturn" class="admin-form" novalidate
                   x-data x-on:return-ready.window="if (window.confirm($el.dataset.confirm)) $wire.confirmReturn()"
-                  data-confirm="Registrar a devolução do pedido {{ $order->number }}? Não dá para desfazer: confira se os itens voltam ou não ao estoque.{{ $withinWithdrawal ? '' : ' O pedido está fora do prazo de desistência.' }}{{ $payment?->status->wasReceived() ? ' O valor pago terá de ser devolvido ao cliente.' : '' }}">
+                  data-confirm="Registrar a devolução do pedido {{ $order->number }}? Não dá para desfazer: confira se os itens voltam ou não ao estoque.{{ $withinWithdrawal ? '' : ' O pedido está fora do prazo de desistência.' }}{{ $payment?->status->wasReceived() ? ' O valor dos itens devolvidos terá de ser devolvido ao cliente.' : '' }}">
                 <label>
                     Motivo da devolução
                     <textarea wire:model="returnReason" rows="3" required maxlength="{{ \App\Orders\ReturnOrder::MAX_REASON_LENGTH }}" @error('returnReason') aria-invalid="true" aria-describedby="return-reason-error" @enderror></textarea>
@@ -116,14 +118,14 @@
                             <label>
                                 {{ $item->product_name }} <span class="product-sku">{{ $item->sku }}</span>
                                 <input type="number" min="0" max="{{ $item->returnableQuantity() }}" step="1" inputmode="numeric" wire:model="returnQuantities.{{ $item->id }}"
-                                       aria-describedby="return-line-{{ $item->id }}-left" @error('returnQuantities.'.$item->id) aria-invalid="true" @enderror>
+                                       @error('returnQuantities.'.$item->id) aria-invalid="true" aria-describedby="return-line-{{ $item->id }}-left return-line-{{ $item->id }}-error" @else aria-describedby="return-line-{{ $item->id }}-left" @enderror>
                             </label>
-                            <span class="form-hint" id="return-line-{{ $item->id }}-left">de {{ $item->returnableQuantity() }} {{ $item->returned_quantity > 0 ? 'que restam' : ($item->quantity > 1 ? 'unidades' : 'unidade') }}</span>
+                            <span class="form-hint" id="return-line-{{ $item->id }}-left">de {{ $item->returnableQuantity() }} {{ $item->returned_quantity > 0 ? ($item->returnableQuantity() > 1 ? 'que restam' : 'que resta') : ($item->quantity > 1 ? 'unidades' : 'unidade') }}</span>
                             <label class="checkbox">
-                                <input type="checkbox" wire:model="returnDamaged.{{ $item->id }}">
+                                <input type="checkbox" wire:model="returnDamaged.{{ $item->id }}" aria-label="Avariado: {{ $item->product_name }}">
                                 Avariado
                             </label>
-                            @error('returnQuantities.'.$item->id) <p class="form-error">{{ $message }}</p> @enderror
+                            @error('returnQuantities.'.$item->id) <p class="form-error" id="return-line-{{ $item->id }}-error">{{ $message }}</p> @enderror
                         </div>
                     @endforeach
                 </fieldset>

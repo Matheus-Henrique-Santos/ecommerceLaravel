@@ -25,7 +25,7 @@
         <p>Parte dos itens voltou para a loja: {{ \App\ValueObjects\Money::fromCents($order->returned_cents)->format() }} em itens devolvidos.</p>
     @endif
     @if ($order->isRefundPending())
-        <p>{{ $order->status === \App\Enums\OrderStatus::PartiallyReturned ? 'O valor dos itens devolvidos será devolvido.' : 'O valor pago será devolvido.' }} Entraremos em contato por e-mail.</p>
+        <p>{{ $order->status === \App\Enums\OrderStatus::PartiallyReturned || $order->returns()->count() > 1 ? 'O valor dos itens devolvidos ('.$order->refundDue()->format().') será devolvido.' : 'O valor pago será devolvido.' }} Entraremos em contato por e-mail.</p>
     @endif
     @if ($order->payment)
         <p>
