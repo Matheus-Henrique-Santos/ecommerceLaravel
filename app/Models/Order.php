@@ -87,6 +87,16 @@ class Order extends Model
     }
 
     /**
+     * The returns of a delivered order (one per time units came back).
+     *
+     * @return HasMany<OrderReturn, $this>
+     */
+    public function returns(): HasMany
+    {
+        return $this->hasMany(OrderReturn::class);
+    }
+
+    /**
      * @throws InvalidOrderTransition
      */
     public function transitionTo(OrderStatus $next): void
@@ -107,25 +117,61 @@ class Order extends Model
     }
 
     /**
-     * Cancelled or returned orders whose money came in and was not given back
-     * yet: paid ones cancelled in the back office, boletos paid after the
-     * cancellation and delivered orders the customer sent back.
+     * Orders with money to give back: cancelled or returned ones whose money came in and
+     * was not given back yet (paid ones cancelled in the back office, boletos paid after the
+     * cancellation, delivered orders the customer sent back), and orders returned in part
+     * whose returned value is more than what was refunded so far.
      *
      * @param  Builder<self>  $query
      */
     public function scopeRefundPending(Builder $query): void
     {
-        $query->whereIn('status', OrderStatus::undone())
-            ->whereHas('payment', fn ($payment) => $payment->whereIn('status', [
-                PaymentStatus::Approved,
-                PaymentStatus::PaidAfterCancellation,
-            ]));
+        $query->where(fn (Builder $query) => $query
+            ->where(fn (Builder $query) => $query
+                ->whereIn('status', OrderStatus::undone())
+                ->whereHas('payment', fn ($payment) => $payment->whereIn('status', [
+                    PaymentStatus::Approved,
+                    PaymentStatus::PaidAfterCancellation,
+                ])))
+            ->orWhere(fn (Builder $query) => $query
+                ->where('status', OrderStatus::PartiallyReturned)
+                ->whereHas('payment', fn ($payment) => $payment
+                    ->where('status', PaymentStatus::Approved)
+                    ->whereRaw('coalesce(payments.refunded_cents, 0) < orders.returned_cents'))));
     }
 
     public function isRefundPending(): bool
     {
+        $payment = $this->payment;
+
+        if ($this->status === OrderStatus::PartiallyReturned) {
+            return $payment?->status === PaymentStatus::Approved && $this->returned_cents > (int) $payment->refunded_cents;
+        }
+
         return $this->status->isUndone()
-            && in_array($this->payment?->status, [PaymentStatus::Approved, PaymentStatus::PaidAfterCancellation], true);
+            && in_array($payment?->status, [PaymentStatus::Approved, PaymentStatus::PaidAfterCancellation], true);
+    }
+
+    /**
+     * What is still to be given back: the money received (minus refunds of earlier partial
+     * returns) when the sale is undone, the value of the units returned so far (minus what
+     * was refunded) when it was returned in part, nothing otherwise.
+     */
+    public function refundDue(): Money
+    {
+        if (! $this->isRefundPending() || $this->payment === null) {
+            return Money::fromCents(0);
+        }
+
+        $refunded = (int) $this->payment->refunded_cents;
+
+        if ($this->status === OrderStatus::PartiallyReturned) {
+            return Money::fromCents(max(0, $this->returned_cents - $refunded));
+        }
+
+        $received = $this->payment->receivedInstead() ?? $this->payment->amount();
+
+        return Money::fromCents(max(0, $received->cents - $refunded));
     }
 
     /**
@@ -245,6 +291,7 @@ class Order extends Model
             'subtotal_cents' => 'integer',
             'discount_cents' => 'integer',
             'total_cents' => 'integer',
+            'returned_cents' => 'integer',
             'placed_at' => 'datetime',
             'shipped_at' => 'datetime',
             'delivered_at' => 'datetime',

@@ -12,6 +12,7 @@ use App\Models\Payment;
 use App\Models\Product;
 use App\ValueObjects\Money;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Facades\DB;
 
 class DashboardController extends Controller
 {
@@ -29,17 +30,19 @@ class DashboardController extends Controller
     }
 
     /**
-     * Payments approved since the first day of the month in Brasília, without
-     * the ones of cancelled or returned orders (that money goes back to the customer).
+     * Payments approved since the first day of the month in Brasília, without the ones of
+     * cancelled or returned orders and minus the value of the units returned of orders
+     * returned in part (that money goes back to the customer).
      */
     private function receivedThisMonth(): Money
     {
         $monthStart = now(BusinessDays::TIMEZONE)->startOfMonth()->setTimezone((string) config('app.timezone'));
 
         return Money::fromCents((int) Payment::query()
-            ->where('status', PaymentStatus::Approved)
-            ->where('paid_at', '>=', $monthStart)
-            ->whereHas('order', fn ($order) => $order->whereNotIn('status', OrderStatus::undone()))
-            ->sum('amount_cents'));
+            ->join('orders', 'orders.id', '=', 'payments.order_id')
+            ->where('payments.status', PaymentStatus::Approved)
+            ->where('payments.paid_at', '>=', $monthStart)
+            ->whereNotIn('orders.status', OrderStatus::undone())
+            ->sum(DB::raw('payments.amount_cents - orders.returned_cents')));
     }
 }

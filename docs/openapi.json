@@ -629,6 +629,7 @@
               "shipped",
               "delivered",
               "cancelled",
+              "partially_returned",
               "returned"
             ]
           },

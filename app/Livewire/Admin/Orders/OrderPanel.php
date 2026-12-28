@@ -206,12 +206,13 @@ class OrderPanel extends Component
         );
 
         $cents = (int) PriceInput::toCents($this->refundAmount, self::MAX_REFUND_CENTS);
-        $payment = $this->order->payment;
-        $received = $this->order->isRefundPending() ? $payment?->receivedInstead() ?? $payment?->amount() : null;
+        $due = $this->order->isRefundPending() ? $this->order->refundDue() : null;
 
-        if ($received !== null && $cents !== $received->cents && $cents !== $this->unusualRefundCents) {
+        if ($due !== null && $cents !== $due->cents && $cents !== $this->unusualRefundCents) {
             $this->unusualRefundCents = $cents;
-            $this->addError('refundAmount', "O valor recebido foi {$received->format()}. Se devolveu mesmo ".Money::fromCents($cents)->format().', registre de novo para confirmar.');
+            $this->addError('refundAmount', $this->order->status === OrderStatus::PartiallyReturned || (int) $this->order->payment?->refunded_cents > 0
+                ? "O valor a devolver é {$due->format()}. Se devolveu mesmo ".Money::fromCents($cents)->format().', registre de novo para confirmar.'
+                : "O valor recebido foi {$due->format()}. Se devolveu mesmo ".Money::fromCents($cents)->format().', registre de novo para confirmar.');
 
             return null;
         }
@@ -253,8 +254,8 @@ class OrderPanel extends Component
             $this->returnRestock = true;
         }
 
-        if ($order->isRefundPending() && $order->payment !== null) {
-            $this->refundAmount = PriceInput::fromCents(($order->payment->receivedInstead() ?? $order->payment->amount())->cents);
+        if ($order->isRefundPending()) {
+            $this->refundAmount = PriceInput::fromCents($order->refundDue()->cents);
         }
     }
 }
