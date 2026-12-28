@@ -157,9 +157,10 @@ test('a visitor signs up, buys with a coupon and sees the payment approved', vid
 });
 
 test('the back office ships, delivers, returns, cancels and refunds orders', video('pedidos-no-painel'), async ({ page, request }, info) => {
-    const paidOrder = async (): Promise<string> => {
+    const paidOrder = async (units = 1): Promise<string> => {
         await signIn(page, 'cliente@example.com', 'password');
         await page.goto('/produto/smartphone-lite-64-gb');
+        await page.getByLabel('Quantidade').fill(String(units));
         await page.getByRole('button', { name: 'Adicionar ao carrinho' }).click();
         await expect(page.getByRole('status')).toContainText(/carrinho/i);
         await page.goto('/checkout');
@@ -188,7 +189,7 @@ test('the back office ships, delivers, returns, cancels and refunds orders', vid
         await expect(page.getByRole('heading', { name: `Pedido ${number}` })).toBeVisible();
     };
 
-    const shipped = await paidOrder();
+    const shipped = await paidOrder(2);
     const refunded = await paidOrder();
 
     await signIn(page, DEV_LOGIN.username, DEV_LOGIN.password);
@@ -227,6 +228,23 @@ test('the back office ships, delivers, returns, cancels and refunds orders', vid
     await expect(reason).toHaveAccessibleDescription('O campo motivo da devolução é obrigatório.');
     page.off('dialog', unexpected);
     expect(asked).toEqual([]);
+    // One of the two units comes back first: the order is returned in part and stays open.
+    await reason.fill('Cliente devolveu uma unidade');
+    const units = page.locator('.return-line input[type="number"]');
+    await expect(units).toHaveValue('2');
+    await units.fill('1');
+    const partialConfirmation = page.waitForEvent('dialog');
+    await page.getByRole('button', { name: 'Registrar devolução' }).click();
+    await (await partialConfirmation).accept();
+    await expect(page.getByRole('status').filter({ hasText: 'Devolução registrada.' })).toBeFocused();
+    await expect(page.getByText('Devolvido em parte', { exact: true })).toBeVisible();
+    await expect(page.getByText(/^1 × .+ — voltou ao estoque$/)).toBeVisible();
+    await expect(units).toHaveValue('1');
+    await expect(page.getByText('de 1 que resta')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Registrar reembolso feito' })).toBeVisible();
+    await expectLayoutIntact(page);
+    await shot(page, info, '11d1-admin-order-partially-returned');
+
     await reason.fill('Cliente desistiu da compra');
     const confirmation = page.waitForEvent('dialog');
     await page.getByRole('button', { name: 'Registrar devolução' }).click();
@@ -269,7 +287,8 @@ test('the back office ships, delivers, returns, cancels and refunds orders', vid
     await page.goto(`/pedidos/${shipped}`);
     await expect(page.getByText('Devolvido', { exact: true }).first()).toBeVisible();
     await expect(page.getByText(/Devolvido em \d{2}\/\d{2}\/\d{4}/)).toBeVisible();
-    await expect(page.getByText('O valor pago será devolvido')).toBeVisible();
+    await expect(page.getByText(/O valor dos itens devolvidos \(R\$ [\d.]+,\d{2}\) será devolvido/)).toBeVisible();
+    await expect(page.getByText('2 (2 devolvidas)')).toBeVisible();
     await expect(page.getByText('Recebido — será reembolsado')).toBeVisible();
     await expect(page.getByText('Aprovado', { exact: true })).toHaveCount(0);
     await expectNoServerError(page);

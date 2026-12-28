@@ -6,9 +6,11 @@ use App\Enums\OrderStatus;
 use App\Livewire\Concerns\ForgetsErrorsOfEditedFields;
 use App\Livewire\Concerns\ShowsFeedback;
 use App\Models\Order;
+use App\Models\OrderItem;
 use App\Orders\CancelOrder;
 use App\Orders\DeliverOrder;
 use App\Orders\InvalidOrderTransition;
+use App\Orders\InvalidReturn;
 use App\Orders\ReturnOrder;
 use App\Orders\ShipOrder;
 use App\Payments\RefundNotDue;
@@ -18,6 +20,7 @@ use App\ValueObjects\Money;
 use Closure;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
 
@@ -41,14 +44,29 @@ class OrderPanel extends Component
     #[Locked]
     public string $shownStatus = '';
 
+    /** How many returns were recorded when the screen was drawn (see ReturnOrder::items). */
+    #[Locked]
+    public int $shownReturns = 0;
+
     public string $trackingCode = '';
 
     public string $refundAmount = '';
 
     public string $returnReason = '';
 
-    /** Off when the product came back damaged and cannot be sold again. */
-    public bool $returnRestock = true;
+    /**
+     * Units coming back per order item id (all that are left, unless changed).
+     *
+     * @var array<int, int|string>
+     */
+    public array $returnQuantities = [];
+
+    /**
+     * Items whose units came back damaged and cannot be sold again, per order item id.
+     *
+     * @var array<int, bool>
+     */
+    public array $returnDamaged = [];
 
     /** An amount other than the one received, typed once and waiting to be confirmed. */
     #[Locked]
@@ -100,7 +118,12 @@ class OrderPanel extends Component
     {
         Gate::authorize('manage', $this->order);
 
-        $this->validateReturn();
+        if ($this->validateReturn() === []) {
+            // Nothing left with the customer: returned on another screen meanwhile.
+            $this->perform(fn () => throw InvalidOrderTransition::changed($this->order->status), '');
+
+            return;
+        }
 
         $this->dispatch('return-ready');
     }
@@ -109,15 +132,22 @@ class OrderPanel extends Component
     {
         Gate::authorize('manage', $this->order);
 
-        $this->validateReturn();
-
-        $restock = $this->returnRestock;
+        $quantities = $this->validateReturn();
+        $damaged = array_values(array_filter(array_keys($quantities), fn (int $id): bool => (bool) ($this->returnDamaged[$id] ?? false)));
         $reason = $this->returnReason;
 
+        $stock = match (true) {
+            $damaged === [] => 'Os itens voltaram ao estoque',
+            count($damaged) === count($quantities) => 'Os itens não voltaram ao estoque',
+            default => 'Os itens avariados não voltaram ao estoque',
+        };
+
         $this->perform(
-            fn () => $returnOrder->handle($this->order, auth()->user(), $reason, $restock, OrderStatus::from($this->shownStatus)),
-            ($restock ? 'Devolução registrada. Os itens voltaram ao estoque' : 'Devolução registrada. Os itens não voltaram ao estoque')
-                .' e o cliente foi avisado por e-mail.',
+            function () use ($returnOrder, $reason, $quantities, $damaged): void {
+                $returnOrder->items($this->order, auth()->user(), $reason, $quantities, $damaged, OrderStatus::from($this->shownStatus), $this->shownReturns);
+                $this->returnReason = ''; // A next return of the units left has its own reason.
+            },
+            "Devolução registrada. {$stock} e o cliente foi avisado por e-mail.",
         );
     }
 
@@ -162,7 +192,7 @@ class OrderPanel extends Component
 
     public function render(): View
     {
-        $this->order->loadMissing(['items', 'payment.refundedBy', 'returnedBy']);
+        $this->order->loadMissing(['items', 'payment.refundedBy', 'returnedBy', 'returns.items', 'returns.returnedBy']);
 
         return view('livewire.admin.orders.order-panel', [
             'received' => $this->order->payment?->receivedInstead(),
@@ -182,7 +212,7 @@ class OrderPanel extends Component
         try {
             $action();
             $this->say($done);
-        } catch (InvalidOrderTransition|RefundNotDue $e) {
+        } catch (InvalidOrderTransition|InvalidReturn|RefundNotDue $e) {
             $this->complain($e->getMessage().' O pedido foi alterado em outra tela; confira a situação atual.');
         }
 
@@ -206,12 +236,13 @@ class OrderPanel extends Component
         );
 
         $cents = (int) PriceInput::toCents($this->refundAmount, self::MAX_REFUND_CENTS);
-        $payment = $this->order->payment;
-        $received = $this->order->isRefundPending() ? $payment?->receivedInstead() ?? $payment?->amount() : null;
+        $due = $this->order->isRefundPending() ? $this->order->refundDue() : null;
 
-        if ($received !== null && $cents !== $received->cents && $cents !== $this->unusualRefundCents) {
+        if ($due !== null && $cents !== $due->cents && $cents !== $this->unusualRefundCents) {
             $this->unusualRefundCents = $cents;
-            $this->addError('refundAmount', "O valor recebido foi {$received->format()}. Se devolveu mesmo ".Money::fromCents($cents)->format().', registre de novo para confirmar.');
+            $this->addError('refundAmount', $this->order->status === OrderStatus::PartiallyReturned || (int) $this->order->payment?->refunded_cents > 0
+                ? "O valor a devolver é {$due->format()}. Se devolveu mesmo ".Money::fromCents($cents)->format().', registre de novo para confirmar.'
+                : "O valor recebido foi {$due->format()}. Se devolveu mesmo ".Money::fromCents($cents)->format().', registre de novo para confirmar.');
 
             return null;
         }
@@ -219,17 +250,45 @@ class OrderPanel extends Component
         return $cents;
     }
 
-    private function validateReturn(): void
+    /**
+     * The reason and the units chosen per item, checked against what the customer still has.
+     * Only the items coming back are in the result, which is empty when the customer has no
+     * units left.
+     *
+     * @return array<int, int> units per order item id
+     */
+    private function validateReturn(): array
     {
+        $this->resetErrorBag('returnQuantities');
         $this->returnReason = trim($this->returnReason);
+        $items = $this->order->items()->get()->filter(fn (OrderItem $item): bool => $item->returnableQuantity() > 0);
+        $rules = ['returnReason' => ['required', 'string', 'max:'.ReturnOrder::MAX_REASON_LENGTH]];
+        $attributes = ['returnReason' => 'motivo da devolução'];
 
-        $this->validate(
-            [
-                'returnReason' => ['required', 'string', 'max:'.ReturnOrder::MAX_REASON_LENGTH],
-                'returnRestock' => ['boolean'],
-            ],
-            attributes: ['returnReason' => 'motivo da devolução'],
-        );
+        foreach ($items as $item) {
+            $rules["returnQuantities.{$item->id}"] = ['required', 'integer', 'min:0', 'max:'.$item->returnableQuantity()];
+            $rules["returnDamaged.{$item->id}"] = ['boolean'];
+            $attributes["returnQuantities.{$item->id}"] = "quantidade de {$item->product_name}";
+        }
+
+        $this->validate($rules, attributes: $attributes);
+
+        $quantities = [];
+
+        foreach ($items as $item) {
+            $units = (int) $this->returnQuantities[$item->id];
+
+            if ($units > 0) {
+                $quantities[$item->id] = $units;
+            }
+        }
+
+        // No units left at all means the order changed on another screen: the action says so.
+        if ($quantities === [] && $items->isNotEmpty()) {
+            throw ValidationException::withMessages(['returnQuantities' => 'Escolha pelo menos uma unidade para devolver.']);
+        }
+
+        return $quantities;
     }
 
     private function validateTrackingCode(): void
@@ -244,17 +303,28 @@ class OrderPanel extends Component
     {
         $this->order = $order;
         $this->shownStatus = $order->status->value;
+        $this->shownReturns = $order->returns()->count();
         $this->trackingCode = (string) $order->tracking_code;
         $this->unusualRefundCents = null;
 
-        // Kept when the order changed on another screen and can still be returned.
-        if ($order->status !== OrderStatus::Delivered) {
+        // The reason is kept when the order changed on another screen and can still be returned;
+        // the units start again from what is left.
+        if (! $order->status->acceptsReturn()) {
             $this->returnReason = '';
-            $this->returnRestock = true;
         }
 
-        if ($order->isRefundPending() && $order->payment !== null) {
-            $this->refundAmount = PriceInput::fromCents(($order->payment->receivedInstead() ?? $order->payment->amount())->cents);
+        $this->returnQuantities = [];
+        $this->returnDamaged = [];
+
+        foreach ($order->items()->get() as $item) {
+            if ($item->returnableQuantity() > 0) {
+                $this->returnQuantities[$item->id] = $item->returnableQuantity();
+                $this->returnDamaged[$item->id] = false;
+            }
+        }
+
+        if ($order->isRefundPending()) {
+            $this->refundAmount = PriceInput::fromCents($order->refundDue()->cents);
         }
     }
 }

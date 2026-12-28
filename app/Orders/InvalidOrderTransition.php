@@ -16,4 +16,9 @@ final class InvalidOrderTransition extends DomainException
     {
         return new self("O pedido agora está \"{$current->label()}\".");
     }
+
+    public static function returnedMeanwhile(): self
+    {
+        return new self('Outra devolução deste pedido foi registrada enquanto esta tela estava aberta.');
+    }
 }

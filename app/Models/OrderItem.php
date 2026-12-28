@@ -20,6 +20,13 @@ class OrderItem extends Model
     use HasFactory;
 
     /**
+     * The database default, also on a model just created.
+     *
+     * @var array<string, mixed>
+     */
+    protected $attributes = ['returned_quantity' => 0];
+
+    /**
      * @return BelongsTo<Order, $this>
      */
     public function order(): BelongsTo
@@ -45,6 +52,12 @@ class OrderItem extends Model
         return Money::fromCents($this->subtotal_cents);
     }
 
+    /** Units still with the customer: bought minus the ones already returned. */
+    public function returnableQuantity(): int
+    {
+        return $this->quantity - $this->returned_quantity;
+    }
+
     /**
      * Get the attributes that should be cast.
      *
@@ -56,6 +69,7 @@ class OrderItem extends Model
             'unit_price_cents' => 'integer',
             'quantity' => 'integer',
             'subtotal_cents' => 'integer',
+            'returned_quantity' => 'integer',
         ];
     }
 }

@@ -3,10 +3,18 @@
 
 Olá, {{ $order->customer_name }}.
 
-Recebemos os itens do seu pedido de volta e a devolução foi registrada.
+{{ $partial ? 'Recebemos parte dos itens do seu pedido de volta e a devolução foi registrada.' : 'Recebemos os itens do seu pedido de volta e a devolução foi registrada.' }}
 
+@if ($returnedItems->isNotEmpty())
+Itens devolvidos:
+
+@foreach ($returnedItems as $line)
+- {{ $line->quantity }} × {{ $line->orderItem->product_name }}
+@endforeach
+
+@endif
 @if ($refundDue)
-O valor pago será devolvido. Entraremos em contato por este e-mail para combinar o reembolso.
+{{ $refund ? "O valor dos itens devolvidos ({$refund->format()}) será devolvido." : 'O valor pago será devolvido.' }} Entraremos em contato por este e-mail para combinar o reembolso.
 @endif
 
 @include('mail.orders.partials.summary')

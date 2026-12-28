@@ -629,6 +629,7 @@
               "shipped",
               "delivered",
               "cancelled",
+              "partially_returned",
               "returned"
             ]
           },
@@ -645,7 +646,8 @@
           "sku",
           "quantity",
           "unit_price",
-          "subtotal"
+          "subtotal",
+          "returned_quantity"
         ],
         "description": "Snapshot do produto no momento da compra.",
         "properties": {
@@ -664,6 +666,11 @@
           "quantity": {
             "type": "integer",
             "minimum": 1
+          },
+          "returned_quantity": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Unidades devolvidas pelo cliente (devolução total ou parcial)."
           },
           "unit_price": {
             "$ref": "#/components/schemas/Money"
@@ -755,7 +762,8 @@
           "discount",
           "total",
           "shipping_address",
-          "url"
+          "url",
+          "returned"
         ],
         "properties": {
           "number": {
@@ -817,6 +825,10 @@
           },
           "total": {
             "$ref": "#/components/schemas/Money"
+          },
+          "returned": {
+            "$ref": "#/components/schemas/Money",
+            "description": "Valor dos itens devolvidos até agora (o que volta ao cliente; desconto do cupom rateado entre os itens)."
           },
           "shipping_address": {
             "$ref": "#/components/schemas/ShippingAddress"

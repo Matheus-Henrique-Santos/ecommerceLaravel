@@ -13,6 +13,8 @@ enum OrderStatus: string
     case Shipped = 'shipped';
     case Delivered = 'delivered';
     case Cancelled = 'cancelled';
+    /** Delivered, and part of the units came back; more may still come back. */
+    case PartiallyReturned = 'partially_returned';
     /** Delivered and then sent back by the customer (withdrawal or defect). */
     case Returned = 'returned';
 
@@ -24,6 +26,7 @@ enum OrderStatus: string
             self::Shipped => 'Enviado',
             self::Delivered => 'Entregue',
             self::Cancelled => 'Cancelado',
+            self::PartiallyReturned => 'Devolvido em parte',
             self::Returned => 'Devolvido',
         };
     }
@@ -37,7 +40,8 @@ enum OrderStatus: string
             self::Pending => [self::Paid, self::Cancelled],
             self::Paid => [self::Shipped, self::Cancelled],
             self::Shipped => [self::Delivered],
-            self::Delivered => [self::Returned],
+            self::Delivered => [self::PartiallyReturned, self::Returned],
+            self::PartiallyReturned => [self::Returned],
             self::Cancelled, self::Returned => [],
         };
     }
@@ -45,6 +49,12 @@ enum OrderStatus: string
     public function canTransitionTo(self $next): bool
     {
         return in_array($next, $this->allowedTransitions(), true);
+    }
+
+    /** The customer still has units that can come back. */
+    public function acceptsReturn(): bool
+    {
+        return in_array($this, [self::Delivered, self::PartiallyReturned], true);
     }
 
     public function isFinal(): bool

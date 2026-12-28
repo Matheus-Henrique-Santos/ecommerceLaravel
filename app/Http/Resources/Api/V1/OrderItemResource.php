@@ -23,6 +23,7 @@ class OrderItemResource extends JsonResource
             'product_name' => $this->product_name,
             'sku' => $this->sku,
             'quantity' => $this->quantity,
+            'returned_quantity' => $this->returned_quantity,
             'unit_price' => $this->unitPrice()->toArray(),
             'subtotal' => $this->subtotal()->toArray(),
         ];

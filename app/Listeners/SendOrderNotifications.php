@@ -54,6 +54,6 @@ final class SendOrderNotifications
 
     public function handleOrderReturned(OrderReturned $event): void
     {
-        $event->order->user->notify(new OrderReturnRecorded($event->order));
+        $event->order->user->notify(new OrderReturnRecorded($event->order, $event->return));
     }
 }
