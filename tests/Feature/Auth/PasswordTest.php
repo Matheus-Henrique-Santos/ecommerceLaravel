@@ -9,6 +9,7 @@ use App\Notifications\Account\PasswordChanged;
 use App\Notifications\Account\ResetPasswordLink;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Password;
@@ -59,6 +60,7 @@ it('e-mails the link only to who has an account, once a minute, encrypted in the
     $link = new ResetPasswordLink('segredo');
     $mail = $link->toMail($this->user);
     expect($link)->toBeInstanceOf(ShouldBeEncrypted::class)
+        ->and(new SendPasswordResetLink('ninguem@example.com'))->toBeInstanceOf(ShouldBeEncrypted::class)
         ->and((string) $mail->render())->toContain('/redefinir-senha/segredo?email=ana%40example.com')->toContain('60 minutos');
 });
 
@@ -69,6 +71,64 @@ it('limits the requests for links per IP', function () {
 
     $this->post(route('password.email'), ['email' => 'cliente6@example.com'])->assertTooManyRequests();
     $this->get(route('password.request'))->assertOk();
+});
+
+it('limits the requests for links per e-mail from any IP, the same for an e-mail without an account', function (string $email) {
+    foreach (range(1, 3) as $i) {
+        $this->withServerVariables(['REMOTE_ADDR' => "10.0.0.{$i}"])
+            ->post(route('password.email'), ['email' => $email])->assertRedirect(route('password.request'));
+    }
+
+    $this->withServerVariables(['REMOTE_ADDR' => '10.0.0.9'])
+        ->post(route('password.email'), ['email' => ' '.strtoupper($email)])
+        ->assertTooManyRequests()
+        ->assertSee('Muitas tentativas seguidas')
+        ->assertSee('Espere 10 minutos');
+    $this->withServerVariables(['REMOTE_ADDR' => '10.0.0.9'])
+        ->post(route('password.email'), ['email' => 'outra@example.com'])->assertRedirect(route('password.request'));
+
+    $this->travel(11)->minutes();
+    $this->post(route('password.email'), ['email' => $email])->assertRedirect(route('password.request'));
+})->with(['ana@example.com', 'ninguem@example.com']);
+
+it('refuses an e-mail sent as a list with a validation error, not a crash', function () {
+    $this->post(route('password.email'), ['email' => ['ana@example.com']])->assertSessionHasErrors('email');
+    $this->post(route('password.update'), ['token' => 'x', 'email' => ['ana@example.com'], 'password' => 'novasenha1', 'password_confirmation' => 'novasenha1'])
+        ->assertSessionHasErrors('email');
+});
+
+it('does the same work for a wrong link with or without an account or a pending link', function () {
+    $hasher = app('hash');
+    $form = ['token' => str_repeat('c', 64), 'password' => 'novasenha1', 'password_confirmation' => 'novasenha1'];
+    $this->post(route('password.update'), ['email' => 'aquecer@example.com'] + $form); // caches the decoy
+    $work = [];
+
+    foreach (['unknown e-mail', 'account without a link', 'pending link'] as $case) {
+        Hash::swap($hasher);
+        DB::table('password_reset_tokens')->delete();
+        $email = $case === 'unknown e-mail' ? 'ninguem@example.com' : 'ana@example.com';
+
+        if ($case === 'pending link') {
+            Password::createToken($this->user);
+        }
+
+        Hash::spy();
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+
+        $this->post(route('password.update'), ['email' => $email] + $form)
+            ->assertSessionHasErrors(['email' => 'Este link não vale mais. Peça um novo em "Esqueci minha senha".']);
+
+        Hash::shouldHaveReceived('check')->once();
+        Hash::shouldNotHaveReceived('make');
+        $work[$case] = count(DB::getQueryLog());
+        DB::disableQueryLog();
+    }
+
+    Hash::swap($hasher);
+    expect(array_unique($work))->toHaveCount(1)
+        ->and($work['unknown e-mail'])->toBeGreaterThan(0)
+        ->and(Hash::check('password', $this->user->fresh()->password))->toBeTrue();
 });
 
 it('creates a new password from the link, which works once', function () {

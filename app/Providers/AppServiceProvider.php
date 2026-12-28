@@ -87,9 +87,23 @@ class AppServiceProvider extends ServiceProvider
         // the IP, so every throttled route shares one counter: signing up, subscribing to
         // the newsletter and unsubscribing would lock the visitor out of the contact form.
         // tests/Feature/RateLimitTest.php refuses numeric throttles on any route.
-        foreach (['register' => 6, 'password-email' => 5, 'password-reset' => 10, 'newsletter' => 5, 'newsletter-unsubscribe' => 10, 'contact' => 5] as $form => $perMinute) {
+        foreach (['register' => 6, 'password-reset' => 10, 'newsletter' => 5, 'newsletter-unsubscribe' => 10, 'contact' => 5] as $form => $perMinute) {
             RateLimiter::for($form, fn (Request $request) => Limit::perMinute($perMinute)->by($form.'|'.$request->ip()));
         }
+
+        // Asking for a link sends e-mail: per IP and per e-mail typed, from any IP (keyed by an
+        // HMAC; with or without an account, the same limit and the same 429), so many addresses
+        // cannot flood one inbox. A short window: whoever spams someone's e-mail blocks that
+        // person's own request for at most 10 minutes.
+        RateLimiter::for('password-email', function (Request $request): array {
+            $email = $request->input('email');
+            $email = is_string($email) ? mb_strtolower(trim($email)) : '';
+
+            return [
+                Limit::perMinute(5)->by('password-email|'.$request->ip()),
+                Limit::perMinutes(10, 3)->by('password-email|email:'.hash_hmac('sha256', $email, (string) config('app.key'))),
+            ];
+        });
 
         // Opening a charge again and downloading the boleto call the payment provider.
         RateLimiter::for('order-payment', fn (Request $request) => Limit::perMinute(20)
