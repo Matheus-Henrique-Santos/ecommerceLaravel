@@ -2,6 +2,7 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
@@ -44,6 +45,8 @@ return new class extends Migration
 
     public function down(): void
     {
+        // Without the returns tables an order returned in part is read as delivered again.
+        DB::table('orders')->where('status', 'partially_returned')->update(['status' => 'delivered']);
         Schema::table('orders', fn (Blueprint $table) => $table->dropColumn('returned_cents'));
         Schema::table('order_items', fn (Blueprint $table) => $table->dropColumn('returned_quantity'));
         Schema::dropIfExists('order_return_items');

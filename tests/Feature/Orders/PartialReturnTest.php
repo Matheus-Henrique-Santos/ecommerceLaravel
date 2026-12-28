@@ -110,7 +110,61 @@ it('closes the order as returned when the last units come back, with refunds add
 
     app(RegisterRefund::class)->handle($order->fresh(), $this->admin, Money::fromCents(1582));
     expect($order->payment()->sole())->status->toBe(PaymentStatus::Refunded)->refunded_cents->toBe(1899)
-        ->and($order->returns()->sum('refund_cents'))->toBe(1899);
+        ->and((int) $order->returns()->sum('refund_cents'))->toBe(1899);
+
+    // The last return is not "the value paid": what is left of it, after the first refund.
+    Notification::assertSentTo($order->user, OrderReturnRecorded::class, function (OrderReturnRecorded $n, array $channels, User $to) {
+        $mail = (string) $n->toMail($to)->render();
+
+        return ! $n->partial && str_contains($mail, 'Recebemos os itens') && str_contains($mail, 'O valor dos itens devolvidos (R$ 15,82) será devolvido.');
+    });
+    Notification::assertNotSentTo($order->user, OrderReturnRecorded::class, fn (OrderReturnRecorded $n, array $channels, User $to) => str_contains((string) $n->toMail($to)->render(), 'O valor pago será devolvido'));
+});
+
+it('tells the customer what is left to refund after a partial refund, not the value paid', function () {
+    [$order, [$a, $b, $c]] = deliveredOrderOfThree();
+    $returnOrder = app(ReturnOrder::class);
+    $order = $returnOrder->items($order, $this->admin, 'Um', [$a->id => 1]);
+    app(RegisterRefund::class)->handle($order->fresh(), $this->admin, Money::fromCents(949));
+    $returnOrder->items($order->fresh(), $this->admin, 'O resto', null);
+
+    $this->actingAs($order->user)->get(route('orders.show', $order))
+        ->assertSee('O valor dos itens devolvidos (R$ 9,50) será devolvido.')
+        ->assertDontSee('O valor pago será devolvido');
+});
+
+it('refuses a return made on a screen drawn before another return of the same order', function () {
+    [$order, [$a, $b, $c]] = deliveredOrderOfThree();
+    $order = app(ReturnOrder::class)->items($order, $this->admin, 'Primeiro', [$c->id => 1]);
+    $other = User::factory()->admin()->create();
+
+    $first = Livewire::actingAs($this->admin)->test(OrderPanel::class, ['order' => $order->fresh()]);
+    $stale = Livewire::actingAs($other)->test(OrderPanel::class, ['order' => $order->fresh()]);
+
+    // Both saw two of the three units of b still with the customer, and both record "the one that came back".
+    $first->set('returnReason', 'Voltou uma')->set('returnQuantities', [$a->id => 0, $b->id => 1])->call('confirmReturn')
+        ->assertSee('Devolução registrada.');
+    $stale->set('returnReason', 'Voltou uma')->set('returnQuantities', [$a->id => 0, $b->id => 1])->call('confirmReturn')
+        ->assertSee('Outra devolução deste pedido foi registrada enquanto esta tela estava aberta.')
+        ->assertSet('shownReturns', 2);
+
+    expect($b->fresh()->returned_quantity)->toBe(1)
+        ->and($b->product->fresh()->stock)->toBe(6)
+        ->and($order->returns()->count())->toBe(2)
+        ->and($order->fresh()->returned_cents)->toBe(1 + 316);
+});
+
+it('reads the orders returned before the returns were itemized as returned whole', function () {
+    [$legacy, $items] = deliveredOrderOfThree();
+    $legacy->forceFill(['status' => OrderStatus::Returned, 'returned_at' => now()])->save();
+    [$delivered, $open] = deliveredOrderOfThree();
+
+    (require database_path('migrations/2026_12_28_000002_backfill_returned_orders.php'))->up();
+
+    expect($legacy->fresh()->returned_cents)->toBe(1899)
+        ->and(collect($items)->map(fn (OrderItem $item) => $item->fresh()->returnableQuantity())->all())->toBe([0, 0, 0])
+        ->and($delivered->fresh()->returned_cents)->toBe(0)
+        ->and($open[1]->fresh()->returned_quantity)->toBe(0);
 });
 
 it('keeps the damaged units of an item out of the stock', function () {
@@ -198,6 +252,8 @@ it('records a partial return from the panel, item by item, validating before ask
         ->set('returnQuantities', [$a->id => 0, $b->id => 4, $c->id => 0])
         ->call('registerReturn')
         ->assertHasErrors("returnQuantities.{$b->id}")
+        ->assertSeeHtml('aria-describedby="return-line-'.$b->id.'-left return-line-'.$b->id.'-error"')
+        ->assertSeeHtml('id="return-line-'.$b->id.'-error"')
         ->assertNotDispatched('return-ready')
         ->set('returnQuantities', [$a->id => 0, $b->id => 2, $c->id => 0])
         ->set("returnDamaged.{$b->id}", false)
@@ -234,13 +290,13 @@ it('records a partial return from the panel, item by item, validating before ask
         ->assertSee('Devolvido em parte')
         ->assertSee('3 (2 devolvidas)')
         ->assertSee('R$ 6,32 em itens devolvidos')
-        ->assertSee('O valor dos itens devolvidos será devolvido.');
+        ->assertSee('O valor dos itens devolvidos (R$ 6,32) será devolvido.');
 
     Sanctum::actingAs($order->user);
     $api = $this->getJson(route('api.v1.orders.show', $order->number))
         ->assertOk()
         ->assertJsonPath('data.status.value', 'partially_returned')
         ->assertJsonPath('data.returned', ['cents' => 632, 'formatted' => 'R$ 6,32']);
-    expect(collect($api->json('data.items'))->pluck('returned_quantity', 'sku')->all())
-        ->toBe([$a->sku => 0, $b->sku => 2, $c->sku => 0]);
+    expect(collect($api->json('data.items'))->pluck('returned_quantity', 'sku')->sortKeys()->all())
+        ->toBe(collect([$a->sku => 0, $b->sku => 2, $c->sku => 0])->sortKeys()->all());
 });

@@ -44,6 +44,10 @@ class OrderPanel extends Component
     #[Locked]
     public string $shownStatus = '';
 
+    /** How many returns were recorded when the screen was drawn (see ReturnOrder::items). */
+    #[Locked]
+    public int $shownReturns = 0;
+
     public string $trackingCode = '';
 
     public string $refundAmount = '';
@@ -140,7 +144,7 @@ class OrderPanel extends Component
 
         $this->perform(
             function () use ($returnOrder, $reason, $quantities, $damaged): void {
-                $returnOrder->items($this->order, auth()->user(), $reason, $quantities, $damaged, OrderStatus::from($this->shownStatus));
+                $returnOrder->items($this->order, auth()->user(), $reason, $quantities, $damaged, OrderStatus::from($this->shownStatus), $this->shownReturns);
                 $this->returnReason = ''; // A next return of the units left has its own reason.
             },
             "Devolução registrada. {$stock} e o cliente foi avisado por e-mail.",
@@ -248,12 +252,14 @@ class OrderPanel extends Component
 
     /**
      * The reason and the units chosen per item, checked against what the customer still has.
+     * Only the items coming back are in the result, which is empty when the customer has no
+     * units left.
      *
-     * @return array<int, int> units per order item id, only the ones coming back (none when the
-     *                          customer has no units left)
+     * @return array<int, int> units per order item id
      */
     private function validateReturn(): array
     {
+        $this->resetErrorBag('returnQuantities');
         $this->returnReason = trim($this->returnReason);
         $items = $this->order->items()->get()->filter(fn (OrderItem $item): bool => $item->returnableQuantity() > 0);
         $rules = ['returnReason' => ['required', 'string', 'max:'.ReturnOrder::MAX_REASON_LENGTH]];
@@ -297,6 +303,7 @@ class OrderPanel extends Component
     {
         $this->order = $order;
         $this->shownStatus = $order->status->value;
+        $this->shownReturns = $order->returns()->count();
         $this->trackingCode = (string) $order->tracking_code;
         $this->unusualRefundCents = null;
 

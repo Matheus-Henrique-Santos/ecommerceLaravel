@@ -39,7 +39,9 @@ final class ReturnOrder
 
     /**
      * Returns the units chosen per item id (`null`: every unit left). `$damaged` lists the
-     * item ids whose units stay out of the stock (`null`: all of them).
+     * item ids whose units stay out of the stock (`null`: all of them). `$returnsSeen` is how
+     * many returns the admin saw recorded: a return recorded on another screen meanwhile may
+     * have been of the same units, so this one is refused instead of counting them twice.
      *
      * @param  array<int, int>|null  $quantities
      * @param  list<int>|null  $damaged
@@ -47,14 +49,18 @@ final class ReturnOrder
      * @throws InvalidOrderTransition when the order is not delivered (or changed meanwhile)
      * @throws InvalidReturn when no unit is chosen or more than the customer has
      */
-    public function items(Order $order, User $admin, string $reason, ?array $quantities, ?array $damaged = [], ?OrderStatus $expected = null): Order
+    public function items(Order $order, User $admin, string $reason, ?array $quantities, ?array $damaged = [], ?OrderStatus $expected = null, ?int $returnsSeen = null): Order
     {
-        return DB::transaction(function () use ($order, $admin, $reason, $quantities, $damaged, $expected): Order {
+        return DB::transaction(function () use ($order, $admin, $reason, $quantities, $damaged, $expected, $returnsSeen): Order {
             /** @var Order $locked */
             $locked = Order::query()->lockForUpdate()->findOrFail($order->id);
 
             if ($expected !== null && $locked->status !== $expected) {
                 throw InvalidOrderTransition::changed($locked->status);
+            }
+
+            if ($returnsSeen !== null && $locked->returns()->count() !== $returnsSeen) {
+                throw InvalidOrderTransition::returnedMeanwhile();
             }
 
             if (! $locked->status->acceptsReturn()) {
@@ -71,6 +77,7 @@ final class ReturnOrder
             $return = new OrderReturn;
             $return->forceFill(['order_id' => $locked->id, 'returned_by' => $admin->id, 'reason' => $reason, 'refund_cents' => 0])->save();
             $refund = 0;
+            $restocked = [];
 
             foreach ($lines as $id => $units) {
                 $item = $items[$id];
@@ -87,8 +94,15 @@ final class ReturnOrder
                 $refund += $value;
 
                 if ($restock) {
-                    Product::withTrashed()->whereKey($item->product_id)->increment('stock', $units);
+                    $restocked[$item->product_id] = ($restocked[$item->product_id] ?? 0) + $units;
                 }
+            }
+
+            // Products in id order, like the checkout, so two returns never lock them crosswise.
+            ksort($restocked);
+
+            foreach ($restocked as $productId => $units) {
+                Product::withTrashed()->whereKey($productId)->increment('stock', $units);
             }
 
             $return->forceFill(['refund_cents' => $refund])->save();
