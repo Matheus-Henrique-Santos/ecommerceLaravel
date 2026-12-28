@@ -10,7 +10,8 @@ return new class extends Migration
      * A delivered order may come back in parts: each return records which items and how many
      * units, whether each went back to stock, and the value due to the customer for them.
      * order_items.returned_quantity and orders.returned_cents add the returns up, so the
-     * screens and the refund do not sum the history on every read.
+     * screens and the refund do not sum the history on every read. Amounts are bigint, like the
+     * other amount columns: an order can be worth more than an int holds.
      */
     public function up(): void
     {
@@ -19,7 +20,7 @@ return new class extends Migration
             $table->foreignId('order_id')->constrained()->cascadeOnDelete();
             $table->foreignId('returned_by')->nullable()->constrained('users')->nullOnDelete();
             $table->string('reason', 500);
-            $table->unsignedInteger('refund_cents');
+            $table->unsignedBigInteger('refund_cents');
             $table->timestamps();
         });
 
@@ -29,7 +30,7 @@ return new class extends Migration
             $table->foreignId('order_item_id')->constrained()->cascadeOnDelete();
             $table->unsignedInteger('quantity');
             $table->boolean('restocked');
-            $table->unsignedInteger('refund_cents');
+            $table->unsignedBigInteger('refund_cents');
         });
 
         Schema::table('order_items', function (Blueprint $table) {
@@ -37,7 +38,7 @@ return new class extends Migration
         });
 
         Schema::table('orders', function (Blueprint $table) {
-            $table->unsignedInteger('returned_cents')->default(0);
+            $table->unsignedBigInteger('returned_cents')->default(0);
         });
     }
 

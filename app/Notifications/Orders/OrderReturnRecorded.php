@@ -28,7 +28,7 @@ final class OrderReturnRecorded extends OrderMailNotification
             [
                 'refundDue' => $received,
                 'refund' => $received && $return !== null ? $return->refund() : null,
-                'returnedItems' => $return?->items ?? collect(),
+                'returnedItems' => $return === null ? collect() : $return->items,
                 'partial' => $this->order->status->acceptsReturn(),
                 'shopUrl' => route('site.shop'),
             ],

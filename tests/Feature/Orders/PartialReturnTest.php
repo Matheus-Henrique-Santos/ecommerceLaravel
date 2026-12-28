@@ -161,6 +161,18 @@ it('does not refund twice the units of a partial return', function () {
     expect($order->payment()->sole()->refunded_cents)->toBe(949);
 });
 
+it('keeps the returned amounts as bigint, like every other amount column', function () {
+    [$order, [$a]] = deliveredOrderOfThree();
+    $big = 9_000_000_000;
+    $order->forceFill(['subtotal_cents' => $big, 'discount_cents' => 0, 'total_cents' => $big])->save();
+    $a->forceFill(['unit_price_cents' => $big - 1334, 'subtotal_cents' => $big - 1334])->save();
+
+    $order = app(ReturnOrder::class)->items($order->fresh(), $this->admin, 'Caro', [$a->id => 1]);
+
+    expect($order->fresh()->returned_cents)->toBe($big - 1334)
+        ->and($order->returns()->sole()->refund_cents)->toBe($big - 1334);
+});
+
 it('takes the value of the returned units out of the money received this month', function () {
     $this->travelTo('2026-12-15 15:00:00');
     [$order, $items] = deliveredOrderOfThree();
@@ -225,9 +237,10 @@ it('records a partial return from the panel, item by item, validating before ask
         ->assertSee('O valor dos itens devolvidos será devolvido.');
 
     Sanctum::actingAs($order->user);
-    $this->getJson(route('api.v1.orders.show', $order->number))
+    $api = $this->getJson(route('api.v1.orders.show', $order->number))
         ->assertOk()
         ->assertJsonPath('data.status.value', 'partially_returned')
-        ->assertJsonPath('data.returned', ['cents' => 632, 'formatted' => 'R$ 6,32'])
-        ->assertJsonPath('data.items.1.returned_quantity', 2);
+        ->assertJsonPath('data.returned', ['cents' => 632, 'formatted' => 'R$ 6,32']);
+    expect(collect($api->json('data.items'))->pluck('returned_quantity', 'sku')->all())
+        ->toBe([$a->sku => 0, $b->sku => 2, $c->sku => 0]);
 });

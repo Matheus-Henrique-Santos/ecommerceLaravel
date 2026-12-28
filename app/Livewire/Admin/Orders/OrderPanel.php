@@ -114,7 +114,12 @@ class OrderPanel extends Component
     {
         Gate::authorize('manage', $this->order);
 
-        $this->validateReturn();
+        if ($this->validateReturn() === []) {
+            // Nothing left with the customer: returned on another screen meanwhile.
+            $this->perform(fn () => throw InvalidOrderTransition::changed($this->order->status), '');
+
+            return;
+        }
 
         $this->dispatch('return-ready');
     }
@@ -244,7 +249,8 @@ class OrderPanel extends Component
     /**
      * The reason and the units chosen per item, checked against what the customer still has.
      *
-     * @return array<int, int> units per order item id, only the ones coming back
+     * @return array<int, int> units per order item id, only the ones coming back (none when the
+     *                          customer has no units left)
      */
     private function validateReturn(): array
     {
@@ -271,7 +277,8 @@ class OrderPanel extends Component
             }
         }
 
-        if ($quantities === []) {
+        // No units left at all means the order changed on another screen: the action says so.
+        if ($quantities === [] && $items->isNotEmpty()) {
             throw ValidationException::withMessages(['returnQuantities' => 'Escolha pelo menos uma unidade para devolver.']);
         }
 
