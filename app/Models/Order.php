@@ -127,7 +127,8 @@ class Order extends Model
      * Orders with money to give back: cancelled or returned ones whose money came in and
      * was not given back yet (paid ones cancelled in the back office, boletos paid after the
      * cancellation, delivered orders the customer sent back), and orders returned in part
-     * whose returned value is more than what was refunded so far.
+     * whose returned value is more than what was refunded so far. Refunds of earlier partial
+     * returns that already add up to the amount charged leave nothing pending.
      *
      * @param  Builder<self>  $query
      */
@@ -136,10 +137,9 @@ class Order extends Model
         $query->where(fn (Builder $query) => $query
             ->where(fn (Builder $query) => $query
                 ->whereIn('status', OrderStatus::undone())
-                ->whereHas('payment', fn ($payment) => $payment->whereIn('status', [
-                    PaymentStatus::Approved,
-                    PaymentStatus::PaidAfterCancellation,
-                ])))
+                ->whereHas('payment', fn ($payment) => $payment
+                    ->whereIn('status', [PaymentStatus::Approved, PaymentStatus::PaidAfterCancellation])
+                    ->whereRaw('coalesce(payments.refunded_cents, 0) < payments.amount_cents')))
             ->orWhere(fn (Builder $query) => $query
                 ->where('status', OrderStatus::PartiallyReturned)
                 ->whereHas('payment', fn ($payment) => $payment
@@ -155,8 +155,13 @@ class Order extends Model
             return $payment?->status === PaymentStatus::Approved && $this->returned_cents > (int) $payment->refunded_cents;
         }
 
-        return $this->status->isUndone()
-            && in_array($payment?->status, [PaymentStatus::Approved, PaymentStatus::PaidAfterCancellation], true);
+        if (! $this->status->isUndone() || ! in_array($payment?->status, [PaymentStatus::Approved, PaymentStatus::PaidAfterCancellation], true)) {
+            return false;
+        }
+
+        // Refunds of earlier partial returns may already add up to all that came in.
+        return (int) $payment->refunded_cents === 0
+            || ($payment->receivedInstead() ?? $payment->amount())->cents > (int) $payment->refunded_cents;
     }
 
     /**

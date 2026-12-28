@@ -226,7 +226,7 @@ it('keeps a damaged return out of the stock', function () {
         ->set("returnDamaged.{$order->items->first()->id}", true)
         ->call('confirmReturn')
         ->assertSee('Devolução registrada. Os itens não voltaram ao estoque')
-        ->assertSee('avariado, não voltou ao estoque');
+        ->assertSee('com avaria, não voltou ao estoque');
 
     expect($order->fresh())->status->toBe(OrderStatus::Returned)->return_restocked->toBeFalse()
         ->and($order->items->first()->product->fresh()->stock)->toBe(5);

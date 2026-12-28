@@ -4,6 +4,7 @@ namespace App\Notifications\Orders;
 
 use App\Models\Order;
 use App\Models\OrderReturn;
+use App\ValueObjects\Money;
 use Illuminate\Notifications\Messages\MailMessage;
 
 /**
@@ -18,12 +19,16 @@ final class OrderReturnRecorded extends OrderMailNotification
     /** The whole order came back in this one return: the money to give back is all that was paid. */
     public bool $wholeAtOnce;
 
+    /** Still to give back for the units returned so far, as the order page shows it. */
+    public int $refundDueCents = 0;
+
     public function __construct(Order $order, public ?OrderReturn $return = null)
     {
         parent::__construct($order);
 
         $this->partial = $order->status->acceptsReturn();
         $this->wholeAtOnce = ! $this->partial && $order->returns()->count() <= 1;
+        $this->refundDueCents = $order->refundDue()->cents;
     }
 
     public function toMail(object $notifiable): MailMessage
@@ -35,8 +40,8 @@ final class OrderReturnRecorded extends OrderMailNotification
             "Devolução do pedido {$this->order->number} registrada",
             'mail.orders.returned',
             [
-                'refundDue' => $received,
-                'refund' => $received && $return !== null && ! $this->wholeAtOnce ? $return->refund() : null,
+                'refundDue' => $received && ($this->wholeAtOnce || $this->refundDueCents > 0),
+                'refund' => $received && ! $this->wholeAtOnce && $this->refundDueCents > 0 ? Money::fromCents($this->refundDueCents) : null,
                 'returnedItems' => $return === null ? collect() : $return->items,
                 'partial' => $this->partial,
                 'shopUrl' => route('site.shop'),

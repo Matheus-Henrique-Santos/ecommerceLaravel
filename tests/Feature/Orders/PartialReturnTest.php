@@ -133,6 +133,42 @@ it('tells the customer what is left to refund after a partial refund, not the va
         ->assertDontSee('O valor pago será devolvido');
 });
 
+it('leaves nothing pending when the refunds of the partial returns already gave back all that was paid', function () {
+    [$order, [$a]] = deliveredOrderOfThree();
+    $returnOrder = app(ReturnOrder::class);
+    $order = $returnOrder->items($order, $this->admin, 'Um', [$a->id => 1]);
+    app(RegisterRefund::class)->handle($order->fresh(), $this->admin, Money::fromCents(1899));
+
+    $order = $returnOrder->items($order->fresh(), $this->admin, 'O resto', null);
+
+    expect($order->status)->toBe(OrderStatus::Returned)
+        ->and($order->fresh()->isRefundPending())->toBeFalse()
+        ->and(Order::query()->refundPending()->exists())->toBeFalse();
+    expect(fn () => app(RegisterRefund::class)->handle($order->fresh(), $this->admin, Money::fromCents(1)))->toThrow(RefundNotDue::class);
+    Notification::assertSentTo($order->user, OrderReturnRecorded::class, function (OrderReturnRecorded $n, array $channels, User $to) {
+        $mail = (string) $n->toMail($to)->render();
+
+        return ! $n->partial && ! str_contains($mail, 'será devolvido');
+    });
+    $this->actingAs($order->user)->get(route('orders.show', $order))
+        ->assertOk()
+        ->assertDontSee('será devolvido');
+});
+
+it('tells by e-mail the same amount left as the order page, refunds of earlier returns pending or not', function () {
+    [$order, [$a, $b, $c]] = deliveredOrderOfThree();
+    $returnOrder = app(ReturnOrder::class);
+    $order = $returnOrder->items($order, $this->admin, 'Um', [$a->id => 1]);
+
+    $returnOrder->items($order->fresh(), $this->admin, 'O resto', null);
+
+    // Nothing refunded yet: the last e-mail says all of it (R$ 18,99), not only its own units (R$ 9,50).
+    Notification::assertSentTo($order->user, OrderReturnRecorded::class, fn (OrderReturnRecorded $n, array $channels, User $to) => ! $n->partial
+        && str_contains((string) $n->toMail($to)->render(), 'O valor dos itens devolvidos (R$ 18,99) será devolvido.'));
+    $this->actingAs($order->user)->get(route('orders.show', $order))
+        ->assertSee('O valor dos itens devolvidos (R$ 18,99) será devolvido.');
+});
+
 it('refuses a return made on a screen drawn before another return of the same order', function () {
     [$order, [$a, $b, $c]] = deliveredOrderOfThree();
     $order = app(ReturnOrder::class)->items($order, $this->admin, 'Primeiro', [$c->id => 1]);

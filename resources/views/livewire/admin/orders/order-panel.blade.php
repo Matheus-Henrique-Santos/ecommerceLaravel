@@ -24,12 +24,12 @@
         <section class="order-returns" aria-label="Devoluções">
             @foreach ($order->returns->sortBy('id') as $return)
                 <div class="order-return" wire:key="return-{{ $return->id }}">
-                    <p><strong>{{ $order->returns->count() > 1 ? 'Devolução '.$loop->iteration.' em ' : 'Devolução em ' }}{{ Order::localTime($return->created_at) }}</strong> · {{ $return->refund()->format() }} a devolver ao cliente</p>
+                    <p><strong>{{ $order->returns->count() > 1 ? 'Devolução '.$loop->iteration.' em ' : 'Devolução em ' }}{{ Order::localTime($return->created_at) }}</strong> · Valor dos itens: {{ $return->refund()->format() }}</p>
                     <p><strong>Motivo da devolução:</strong></p>
                     <p class="return-reason">{{ $return->reason }}</p>
                     <ul class="return-items">
                         @foreach ($return->items as $line)
-                            <li>{{ $line->quantity }} × {{ $itemsById[$line->order_item_id]?->product_name }} — {{ $line->restocked ? 'voltou ao estoque' : 'avariado, não voltou ao estoque' }}</li>
+                            <li>{{ $line->quantity }} × {{ $itemsById[$line->order_item_id]?->product_name }} — {{ $line->restocked ? 'voltou ao estoque' : 'com avaria, não voltou ao estoque' }}</li>
                         @endforeach
                     </ul>
                     @if ($return->returnedBy)
