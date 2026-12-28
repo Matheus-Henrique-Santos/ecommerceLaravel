@@ -98,7 +98,7 @@ cd ecommerceLaravel
 powershell -ExecutionPolicy Bypass -File .\dev.ps1
 ```
 
-Funciona no Windows PowerShell 5.1 (o que vem no Windows) e no PowerShell 7. Nos exemplos com `curl`, use `curl.exe` no PowerShell: lá `curl` é apelido do `Invoke-WebRequest` e aceita outros parâmetros.
+Funciona no Windows PowerShell 5.1 (o que vem no Windows 10/11) e no PowerShell 7.x — o CI roda o script e os testes dele nas duas versões num Windows de verdade (workflow `dev.ps1 no Windows`). `.\dev.ps1 Help` lista os comandos; sem o Docker Desktop instalado ou aberto, o script para com uma mensagem dizendo o que fazer. Nos exemplos com `curl`, use `curl.exe` no PowerShell: lá `curl` é apelido do `Invoke-WebRequest` e aceita outros parâmetros.
 
 O script confere o Docker, cria o `.env`, recusa portas ocupadas com uma mensagem clara, sobe a stack,
 migra, semeia e espera o healthcheck. No WSL, clone dentro do Linux (`~/...`), não em `/mnt/c`: fica bem mais rápido.
