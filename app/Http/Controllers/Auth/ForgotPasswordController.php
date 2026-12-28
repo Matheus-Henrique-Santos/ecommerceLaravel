@@ -19,7 +19,10 @@ class ForgotPasswordController extends Controller
     /** The answer never tells whether the e-mail has an account. */
     public function store(Request $request): RedirectResponse
     {
-        $request->merge(['email' => Str::lower(trim((string) $request->input('email')))]);
+        if (is_string($request->input('email'))) {
+            $request->merge(['email' => Str::lower(trim($request->input('email')))]);
+        }
+
         $request->validate(['email' => ['required', 'string', 'email', 'max:255']]);
 
         SendPasswordResetLink::dispatch($request->string('email')->toString());
