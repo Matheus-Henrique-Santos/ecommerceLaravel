@@ -246,7 +246,7 @@ it('checks under the lock that the refund was asked on the order as it is now', 
 
     expect(fn () => app(RegisterRefund::class)->handle($order->fresh(), $this->admin, Money::fromCents(949), $seen))
         ->toThrow(RefundNotDue::class, 'O valor a devolver mudou');
-    expect($order->payment()->sole()->refunded_cents)->toBe(0);
+    expect((int) $order->payment()->sole()->refunded_cents)->toBe(0); // null until the first refund
 
     app(RegisterRefund::class)->handle($order->fresh(), $this->admin, Money::fromCents(1), ['refunded_cents' => 0, 'returns' => 2]);
 
