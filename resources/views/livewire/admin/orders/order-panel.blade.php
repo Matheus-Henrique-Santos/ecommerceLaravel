@@ -102,7 +102,7 @@
             @endif
             {{-- The confirmation comes back from the server only after the reason is valid (registerReturn → return-ready). --}}
             <form wire:key="return-form" wire:submit="registerReturn" class="admin-form" novalidate
-                  x-data x-on:return-ready.window="if (window.confirm($el.dataset.confirm)) $wire.confirmReturn()"
+                  x-data x-on:return-ready.window="if (window.confirm($event.detail.items + ' ' + $el.dataset.confirm)) $wire.confirmReturn()"
                   data-confirm="Registrar a devolução do pedido {{ $order->number }}? Não dá para desfazer: confira se os itens voltam ou não ao estoque.{{ $withinWithdrawal ? '' : ' O pedido está fora do prazo de desistência.' }}{{ $payment?->status->wasReceived() ? ' O valor dos itens devolvidos terá de ser devolvido ao cliente.' : '' }}">
                 <label>
                     Motivo da devolução
