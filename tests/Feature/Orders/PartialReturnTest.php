@@ -163,7 +163,7 @@ it('lists each return of an order returned in parts to the customer, with the un
 
     $page = fn () => $this->actingAs($order->user)->get(route('orders.show', $order))->assertOk();
     $page()->assertSee('Devoluções')
-        ->assertSeeInOrder(['Devoluções', Order::localTime(now()), 'R$ 3,16 em itens', '1 × '.$b->product_name, 'Ainda com você: 4 unidades.'])
+        ->assertSeeInOrder(['Devoluções', Order::localTime(now()), 'Itens no valor de R$ 3,16', '1 × '.$b->product_name, 'Ainda com você: 4 unidades.'])
         ->assertDontSee('Já reembolsado');
 
     $this->travel(1)->day();
@@ -172,14 +172,14 @@ it('lists each return of an order returned in parts to the customer, with the un
 
     $page()->assertSeeInOrder([
         'Devoluções',
-        'R$ 3,16 em itens', '1 × '.$b->product_name,
-        'R$ 3,17 em itens', '1 × '.$b->product_name, '1 × '.$c->product_name,
+        'Itens no valor de R$ 3,16', '1 × '.$b->product_name,
+        'Itens no valor de R$ 3,17', '1 × '.$b->product_name, '1 × '.$c->product_name,
         'Ainda com você: 2 unidades.',
-        'Já reembolsado:', 'R$ 3,16', '(último em '.Order::localTime(now()).')',
+        'Já reembolsado:', 'R$ 3,16', '(reembolso mais recente em '.Order::localTime(now()).')',
     ]);
 
     $returnOrder->items($order->fresh(), $this->admin, 'O resto', null);
-    $page()->assertSeeInOrder(['Devoluções', 'R$ 3,16 em itens', 'R$ 3,17 em itens', '1 × '.$a->product_name, '1 × '.$b->product_name])
+    $page()->assertSeeInOrder(['Devoluções', 'Itens no valor de R$ 3,16', 'Itens no valor de R$ 3,17', '1 × '.$a->product_name, '1 × '.$b->product_name])
         ->assertDontSee('Ainda com você');
 });
 
@@ -430,7 +430,7 @@ it('records a partial return from the panel, item by item, validating before ask
     $this->actingAs($order->user)->get(route('orders.show', $order))
         ->assertSee('Devolvido em parte')
         ->assertSee('3 (2 devolvidas)')
-        ->assertSee('R$ 6,32 em itens devolvidos')
+        ->assertSee('Itens no valor de R$ 6,32')
         ->assertSee('O valor dos itens devolvidos (R$ 6,32) será devolvido.');
 
     Sanctum::actingAs($order->user);
