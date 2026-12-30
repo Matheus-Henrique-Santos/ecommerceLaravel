@@ -25,7 +25,32 @@
         <p>Parte dos itens voltou para a loja: {{ \App\ValueObjects\Money::fromCents($order->returned_cents)->format() }} em itens devolvidos.</p>
     @endif
     @if ($order->isRefundPending())
-        <p>{{ $order->status === \App\Enums\OrderStatus::PartiallyReturned || $order->returns()->count() > 1 ? 'O valor dos itens devolvidos ('.$order->refundDue()->format().') será devolvido.' : 'O valor pago será devolvido.' }} Entraremos em contato por e-mail.</p>
+        <p>{{ $order->status === \App\Enums\OrderStatus::PartiallyReturned || $order->returns->count() > 1 ? 'O valor dos itens devolvidos ('.$order->refundDue()->format().') será devolvido.' : 'O valor pago será devolvido.' }} Entraremos em contato por e-mail.</p>
+    @endif
+    {{-- A single return of the whole order says it all above; returns in parts are listed, with what was refunded. --}}
+    @if ($order->returns->count() > 1 || $order->status === \App\Enums\OrderStatus::PartiallyReturned)
+        @php($unitsLeft = $order->items->sum(fn ($item) => $item->quantity - $item->returned_quantity))
+        <section class="order-returns" aria-labelledby="returns-title">
+            <h2 id="returns-title">Devoluções</h2>
+            <ol>
+                @foreach ($order->returns as $return)
+                    <li>
+                        <strong>{{ \App\Models\Order::localTime($return->created_at) }}</strong> · {{ $return->refund()->format() }} em itens
+                        <ul>
+                            @foreach ($return->items as $line)
+                                <li>{{ $line->quantity }} × {{ $line->orderItem->product_name }}</li>
+                            @endforeach
+                        </ul>
+                    </li>
+                @endforeach
+            </ol>
+            @if ($unitsLeft > 0)
+                <p>Ainda com você: {{ $unitsLeft }} {{ $unitsLeft > 1 ? 'unidades' : 'unidade' }}.</p>
+            @endif
+            @if ((int) $order->payment?->refunded_cents > 0)
+                <p>Já reembolsado: <strong>{{ \App\ValueObjects\Money::fromCents((int) $order->payment->refunded_cents)->format() }}</strong>{{ $order->payment->refunded_at ? ' (último em '.\App\Models\Order::localTime($order->payment->refunded_at).')' : '' }}.</p>
+            @endif
+        </section>
     @endif
     @if ($order->payment)
         <p>

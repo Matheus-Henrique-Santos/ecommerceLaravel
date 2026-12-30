@@ -3,7 +3,7 @@
 
 Olá, {{ $order->customer_name }}.
 
-{{ $partial ? 'Recebemos parte dos itens do seu pedido de volta e a devolução foi registrada.' : 'Recebemos os itens do seu pedido de volta e a devolução foi registrada.' }}
+{{ $partial ? 'Recebemos parte dos itens do seu pedido de volta e a devolução foi registrada.' : (($rest ?? false) ? 'Recebemos o restante dos itens do seu pedido de volta e a devolução foi registrada.' : 'Recebemos os itens do seu pedido de volta e a devolução foi registrada.') }}
 
 @if ($returnedItems->isNotEmpty())
 Itens devolvidos:
