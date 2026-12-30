@@ -728,7 +728,9 @@
         ],
         "required": [
           "status",
-          "label"
+          "label",
+          "refunded",
+          "refunds"
         ],
         "properties": {
           "status": {
@@ -750,6 +752,30 @@
               "null"
             ],
             "format": "date-time"
+          },
+          "refunded": {
+            "$ref": "#/components/schemas/Money",
+            "description": "Total devolvido ao cliente até agora (soma de refunds). Reembolsos anteriores ao registro de valores aparecem com status refunded, total 0 e sem lançamentos."
+          },
+          "refunds": {
+            "type": "array",
+            "description": "Cada reembolso registrado, do mais antigo ao mais recente.",
+            "items": {
+              "type": "object",
+              "required": [
+                "amount",
+                "refunded_at"
+              ],
+              "properties": {
+                "amount": {
+                  "$ref": "#/components/schemas/Money"
+                },
+                "refunded_at": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              }
+            }
           }
         }
       },

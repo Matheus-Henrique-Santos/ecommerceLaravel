@@ -12,7 +12,8 @@ use Illuminate\Support\Facades\DB;
 /**
  * Records that the money of a cancelled or returned order, or of the units returned of an
  * order returned in part, was given back to the customer. Refunds of partial returns add
- * up in refunded_cents; the payment is "Reembolsado" once the whole sale is undone.
+ * up in refunded_cents, and each is kept apart in payment_refunds (amount, admin, date); the
+ * payment is "Reembolsado" once the whole sale is undone.
  *
  * The store does not move the money: boletos are refunded by bank transfer,
  * outside the payment provider. This only closes the pending refund.
@@ -52,6 +53,12 @@ final class RegisterRefund
                 'refunded_cents' => (int) $payment->refunded_cents + $amount->cents,
                 'refunded_by' => $admin->id,
             ])->save();
+
+            $payment->refunds()->forceCreate([
+                'refunded_cents' => $amount->cents,
+                'refunded_by' => $admin->id,
+                'created_at' => $payment->refunded_at,
+            ]);
 
             return $payment;
         });

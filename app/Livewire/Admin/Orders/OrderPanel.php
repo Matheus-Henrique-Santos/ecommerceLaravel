@@ -227,7 +227,7 @@ class OrderPanel extends Component
 
     public function render(): View
     {
-        $this->order->loadMissing(['items', 'payment.refundedBy', 'returnedBy', 'returns.items', 'returns.returnedBy']);
+        $this->order->loadMissing(['items', 'payment.refundedBy', 'payment.refunds.refundedBy', 'returnedBy', 'returns.items', 'returns.returnedBy']);
 
         return view('livewire.admin.orders.order-panel', [
             'received' => $this->order->payment?->receivedInstead(),

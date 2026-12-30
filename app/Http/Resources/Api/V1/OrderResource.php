@@ -3,6 +3,7 @@
 namespace App\Http\Resources\Api\V1;
 
 use App\Models\Order;
+use App\Models\PaymentRefund;
 use App\ValueObjects\Money;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -53,6 +54,11 @@ class OrderResource extends JsonResource
                 'status' => $this->payment->status->value,
                 'label' => $this->payment->status->label(),
                 'paid_at' => $this->payment->paid_at?->toIso8601String(),
+                'refunded' => Money::fromCents((int) $this->payment->refunded_cents)->toArray(),
+                'refunds' => $this->payment->refunds->map(fn (PaymentRefund $refund) => [
+                    'amount' => $refund->amount()->toArray(),
+                    'refunded_at' => $refund->created_at->toIso8601String(),
+                ])->all(),
             ]),
             'url' => route('orders.show', $this->resource),
         ];

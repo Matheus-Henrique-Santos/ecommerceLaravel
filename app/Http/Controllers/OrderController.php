@@ -28,7 +28,7 @@ class OrderController extends Controller
     {
         return view('site.orders.show', ['order' => $order->load([
             'items',
-            'payment',
+            'payment.refunds',
             'returns' => fn ($query) => $query->orderBy('created_at')->orderBy('id'),
             'returns.items' => fn ($query) => $query->orderBy('id'),
             'returns.items.orderItem',
