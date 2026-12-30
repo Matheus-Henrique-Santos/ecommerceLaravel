@@ -289,6 +289,11 @@ test('the back office ships, delivers, returns, cancels and refunds orders', vid
     await expect(page.getByText(/Devolvido em \d{2}\/\d{2}\/\d{4}/)).toBeVisible();
     await expect(page.getByText(/O valor dos itens devolvidos \(R\$ [\d.]+,\d{2}\) será devolvido/)).toBeVisible();
     await expect(page.getByText('2 (2 devolvidas)')).toBeVisible();
+    // Returned in two parts: each return is listed to the customer, nothing is left with them.
+    await expect(page.getByRole('heading', { name: 'Devoluções' })).toBeVisible();
+    await expect(page.locator('.order-returns > ol > li')).toHaveCount(2);
+    await expect(page.locator('.order-returns').getByText(/^1 × /)).toHaveCount(2);
+    await expect(page.getByText(/Ainda com você/)).toHaveCount(0);
     await expect(page.getByText('Recebido — será reembolsado')).toBeVisible();
     await expect(page.getByText('Aprovado', { exact: true })).toHaveCount(0);
     await expectNoServerError(page);

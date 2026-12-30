@@ -44,6 +44,8 @@ final class OrderReturnRecorded extends OrderMailNotification
                 'refund' => $received && ! $this->wholeAtOnce && $this->refundDueCents > 0 ? Money::fromCents($this->refundDueCents) : null,
                 'returnedItems' => $return === null ? collect() : $return->items,
                 'partial' => $this->partial,
+                // The last units of an order returned in parts: "o restante", not "os itens".
+                'rest' => ! $this->partial && ! $this->wholeAtOnce,
                 'shopUrl' => route('site.shop'),
             ],
         );

@@ -116,7 +116,7 @@ it('closes the order as returned when the last units come back, with refunds add
     Notification::assertSentTo($order->user, OrderReturnRecorded::class, function (OrderReturnRecorded $n, array $channels, User $to) {
         $mail = (string) $n->toMail($to)->render();
 
-        return ! $n->partial && str_contains($mail, 'Recebemos os itens') && str_contains($mail, 'O valor dos itens devolvidos (R$ 15,82) será devolvido.');
+        return ! $n->partial && str_contains($mail, 'Recebemos o restante dos itens') && str_contains($mail, 'O valor dos itens devolvidos (R$ 15,82) será devolvido.');
     });
     Notification::assertNotSentTo($order->user, OrderReturnRecorded::class, fn (OrderReturnRecorded $n, array $channels, User $to) => str_contains((string) $n->toMail($to)->render(), 'O valor pago será devolvido'));
 });
@@ -153,6 +153,45 @@ it('leaves nothing pending when the refunds of the partial returns already gave 
     $this->actingAs($order->user)->get(route('orders.show', $order))
         ->assertOk()
         ->assertDontSee('será devolvido');
+});
+
+it('lists each return of an order returned in parts to the customer, with the units left and what was refunded', function () {
+    $this->freezeTime();
+    [$order, [$a, $b, $c]] = deliveredOrderOfThree();
+    $returnOrder = app(ReturnOrder::class);
+    $order = $returnOrder->items($order, $this->admin, 'Um', [$b->id => 1]);
+
+    $page = fn () => $this->actingAs($order->user)->get(route('orders.show', $order))->assertOk();
+    $page()->assertSee('Devoluções')
+        ->assertSeeInOrder(['Devoluções', Order::localTime(now()), 'Itens no valor de R$ 3,16', '1 × '.$b->product_name, 'Ainda com você: 4 unidades.'])
+        ->assertDontSee('Já reembolsado');
+
+    $this->travel(1)->day();
+    app(RegisterRefund::class)->handle($order->fresh(), $this->admin, Money::fromCents(316));
+    $order = $returnOrder->items($order->fresh(), $this->admin, 'Mais dois', [$b->id => 1, $c->id => 1]);
+
+    $page()->assertSeeInOrder([
+        'Devoluções',
+        'Itens no valor de R$ 3,16', '1 × '.$b->product_name,
+        'Itens no valor de R$ 3,17', '1 × '.$b->product_name, '1 × '.$c->product_name,
+        'Ainda com você: 2 unidades.',
+        'Já reembolsado:', 'R$ 3,16', '(reembolso mais recente em '.Order::localTime(now()).')',
+    ]);
+
+    $returnOrder->items($order->fresh(), $this->admin, 'O resto', null);
+    $page()->assertSeeInOrder(['Devoluções', 'Itens no valor de R$ 3,16', 'Itens no valor de R$ 3,17', '1 × '.$a->product_name, '1 × '.$b->product_name])
+        ->assertDontSee('Ainda com você');
+});
+
+it('shows no list of returns on an order returned at once, nor on one never returned', function () {
+    [$order] = deliveredOrderOfThree();
+    $this->actingAs($order->user)->get(route('orders.show', $order))->assertOk()->assertDontSee('Devoluções');
+
+    app(ReturnOrder::class)->items($order, $this->admin, 'Tudo', null);
+    $this->actingAs($order->user)->get(route('orders.show', $order))->assertOk()
+        ->assertSee('Devolvido')
+        ->assertDontSee('Devoluções');
+    Notification::assertSentTo($order->user, OrderReturnRecorded::class, fn (OrderReturnRecorded $n, array $channels, User $to) => str_contains((string) $n->toMail($to)->render(), 'Recebemos os itens do seu pedido'));
 });
 
 it('tells by e-mail the same amount left as the order page, refunds of earlier returns pending or not', function () {
@@ -391,7 +430,7 @@ it('records a partial return from the panel, item by item, validating before ask
     $this->actingAs($order->user)->get(route('orders.show', $order))
         ->assertSee('Devolvido em parte')
         ->assertSee('3 (2 devolvidas)')
-        ->assertSee('R$ 6,32 em itens devolvidos')
+        ->assertSee('Itens no valor de R$ 6,32')
         ->assertSee('O valor dos itens devolvidos (R$ 6,32) será devolvido.');
 
     Sanctum::actingAs($order->user);
