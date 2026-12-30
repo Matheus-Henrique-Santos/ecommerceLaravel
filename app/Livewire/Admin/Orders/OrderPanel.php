@@ -48,6 +48,10 @@ class OrderPanel extends Component
     #[Locked]
     public int $shownReturns = 0;
 
+    /** How much of the payment had been refunded when the screen was drawn (see RegisterRefund). */
+    #[Locked]
+    public int $shownRefundedCents = 0;
+
     public string $trackingCode = '';
 
     public string $refundAmount = '';
@@ -118,19 +122,34 @@ class OrderPanel extends Component
     {
         Gate::authorize('manage', $this->order);
 
-        if ($this->validateReturn() === []) {
+        if ($this->refuseStaleReturnScreen()) {
+            return;
+        }
+
+        $quantities = $this->validateReturn();
+
+        if ($quantities === []) {
             // Nothing left with the customer: returned on another screen meanwhile.
             $this->perform(fn () => throw InvalidOrderTransition::changed($this->order->status), '');
 
             return;
         }
 
-        $this->dispatch('return-ready');
+        // The confirmation says what is coming back, so a wrong quantity is caught before it is final.
+        $lines = $this->order->items()->whereKey(array_keys($quantities))->orderBy('id')->get()
+            ->map(fn (OrderItem $item): string => "{$quantities[$item->id]} × {$item->product_name}".(($this->returnDamaged[$item->id] ?? false) ? ' (com avaria)' : ''))
+            ->implode('; ');
+
+        $this->dispatch('return-ready', items: "Voltam: {$lines}.");
     }
 
     public function confirmReturn(ReturnOrder $returnOrder): void
     {
         Gate::authorize('manage', $this->order);
+
+        if ($this->refuseStaleReturnScreen()) {
+            return;
+        }
 
         $quantities = $this->validateReturn();
         $damaged = array_values(array_filter(array_keys($quantities), fn (int $id): bool => (bool) ($this->returnDamaged[$id] ?? false)));
@@ -161,6 +180,14 @@ class OrderPanel extends Component
     {
         Gate::authorize('manage', $this->order);
 
+        // Before the amount: on a stale screen "the amount due is R$ X, send again to confirm"
+        // would invite refunding twice.
+        if ($this->refundScreenIsStale()) {
+            $this->perform(fn () => throw RefundNotDue::changedMeanwhile(), '');
+
+            return;
+        }
+
         $cents = $this->checkedRefundCents();
         if ($cents === null) {
             return;
@@ -179,13 +206,21 @@ class OrderPanel extends Component
     {
         Gate::authorize('manage', $this->order);
 
+        if ($this->refundScreenIsStale()) {
+            $this->perform(fn () => throw RefundNotDue::changedMeanwhile(), '');
+
+            return;
+        }
+
         $cents = $this->checkedRefundCents();
         if ($cents === null) {
             return;
         }
 
+        $seen = ['refunded_cents' => $this->shownRefundedCents, 'returns' => $this->shownReturns];
+
         $this->perform(
-            fn () => $registerRefund->handle($this->order, auth()->user(), Money::fromCents($cents)),
+            fn () => $registerRefund->handle($this->order, auth()->user(), Money::fromCents($cents), $seen),
             'Reembolso registrado.',
         );
     }
@@ -212,11 +247,47 @@ class OrderPanel extends Component
         try {
             $action();
             $this->say($done);
+            $refused = false;
         } catch (InvalidOrderTransition|InvalidReturn|RefundNotDue $e) {
             $this->complain($e->getMessage().' O pedido foi alterado em outra tela; confira a situação atual.');
+            $refused = true;
         }
 
-        $this->show($this->order->fresh() ?? $this->order);
+        $this->show($this->order->fresh() ?? $this->order, keepChoice: $refused);
+    }
+
+    /**
+     * Checked before the units, which are validated against the order as it is now: on a screen
+     * drawn before another return "at most 1" would hide that the order changed. ReturnOrder
+     * checks the same again under the lock.
+     */
+    private function refuseStaleReturnScreen(): bool
+    {
+        $status = $this->order->status;
+
+        if ($status->value !== $this->shownStatus) {
+            $this->perform(fn () => throw InvalidOrderTransition::changed($status), '');
+
+            return true;
+        }
+
+        if ($this->order->returns()->count() !== $this->shownReturns) {
+            $this->perform(fn () => throw InvalidOrderTransition::returnedMeanwhile(), '');
+
+            return true;
+        }
+
+        return false;
+    }
+
+    /**
+     * A refund or a return was recorded after this screen showed the amount due. (A payment that
+     * came in with another amount is caught by checkedRefundCents, which tells the right one.)
+     */
+    private function refundScreenIsStale(): bool
+    {
+        return (int) $this->order->payment?->refunded_cents !== $this->shownRefundedCents
+            || $this->order->returns()->count() !== $this->shownReturns;
     }
 
     /**
@@ -299,16 +370,24 @@ class OrderPanel extends Component
         );
     }
 
-    private function show(Order $order): void
+    /**
+     * $keepChoice: the action was refused because the order changed on another screen, so the
+     * units and damage chosen stay (within what is left) for the admin to check and send again.
+     */
+    private function show(Order $order, bool $keepChoice = false): void
     {
+        $chosen = $keepChoice ? $this->returnQuantities : [];
+        $chosenDamaged = $keepChoice ? $this->returnDamaged : [];
+
         $this->order = $order;
         $this->shownStatus = $order->status->value;
         $this->shownReturns = $order->returns()->count();
+        $this->shownRefundedCents = (int) $order->payment?->refunded_cents;
         $this->trackingCode = (string) $order->tracking_code;
         $this->unusualRefundCents = null;
 
         // The reason is kept when the order changed on another screen and can still be returned;
-        // the units start again from what is left.
+        // the units start again from what is left, unless the admin's choice is being kept.
         if (! $order->status->acceptsReturn()) {
             $this->returnReason = '';
         }
@@ -317,9 +396,14 @@ class OrderPanel extends Component
         $this->returnDamaged = [];
 
         foreach ($order->items()->get() as $item) {
-            if ($item->returnableQuantity() > 0) {
-                $this->returnQuantities[$item->id] = $item->returnableQuantity();
-                $this->returnDamaged[$item->id] = false;
+            $left = $item->returnableQuantity();
+
+            if ($left > 0) {
+                // A kept field left empty stays empty-handed (0), never "all units".
+                $this->returnQuantities[$item->id] = array_key_exists($item->id, $chosen)
+                    ? (is_numeric($chosen[$item->id]) ? max(0, min($left, (int) $chosen[$item->id])) : 0)
+                    : $left;
+                $this->returnDamaged[$item->id] = (bool) ($chosenDamaged[$item->id] ?? false);
             }
         }
 

@@ -182,12 +182,78 @@ it('refuses a return made on a screen drawn before another return of the same or
         ->assertSee('Devolução registrada.');
     $stale->set('returnReason', 'Voltou uma')->set('returnQuantities', [$a->id => 0, $b->id => 1])->call('confirmReturn')
         ->assertSee('Outra devolução deste pedido foi registrada enquanto esta tela estava aberta.')
-        ->assertSet('shownReturns', 2);
+        ->assertSet('shownReturns', 2)
+        // The choice stays for the admin to check and send again (b has two units left: 1 ≤ 2 is kept as is).
+        ->assertSet('returnQuantities', [$a->id => 0, $b->id => 1]);
 
     expect($b->fresh()->returned_quantity)->toBe(1)
         ->and($b->product->fresh()->stock)->toBe(6)
         ->and($order->returns()->count())->toBe(2)
         ->and($order->fresh()->returned_cents)->toBe(1 + 316);
+});
+
+it('keeps the units chosen, within what is left, when a return is refused for a stale screen', function () {
+    [$order, [$a, $b, $c]] = deliveredOrderOfThree();
+    // Already returned in part, so only the number of returns changes behind the stale screen.
+    $order = app(ReturnOrder::class)->items($order, $this->admin, 'Primeira', [$c->id => 1]);
+    $stale = Livewire::actingAs($this->admin)->test(OrderPanel::class, ['order' => $order->fresh()])
+        ->set('returnReason', 'Voltaram')->set('returnQuantities', [$a->id => '', $b->id => 3])->set('returnDamaged', [$b->id => true]);
+
+    app(ReturnOrder::class)->items($order->fresh(), User::factory()->admin()->create(), 'Outra tela', [$b->id => 2]);
+
+    // Refused as a stale screen, not as "at most 1 unit" of b.
+    $stale->call('registerReturn')
+        ->assertNotDispatched('return-ready')
+        ->assertHasNoErrors()
+        ->assertSee('Outra devolução deste pedido foi registrada enquanto esta tela estava aberta.')
+        ->assertSet('returnQuantities', [$a->id => 0, $b->id => 1])
+        ->assertSet('returnDamaged', [$a->id => false, $b->id => true])
+        ->assertSet('returnReason', 'Voltaram');
+    expect($b->fresh()->returned_quantity)->toBe(2);
+});
+
+it('refuses a refund confirmed on a screen drawn before another refund or return of the order', function () {
+    [$order, [$a, $b, $c]] = deliveredOrderOfThree();
+    $order = app(ReturnOrder::class)->items($order, $this->admin, 'Um', [$a->id => 1]);
+    $other = User::factory()->admin()->create();
+
+    $stale = Livewire::actingAs($this->admin)->test(OrderPanel::class, ['order' => $order->fresh()])
+        ->assertSet('refundAmount', '9,49');
+
+    // Meanwhile another admin refunds those R$ 9,49 and records the return of c (R$ 0,01 more due).
+    Livewire::actingAs($other)->test(OrderPanel::class, ['order' => $order->fresh()])
+        ->call('refund')->assertDispatched('refund-ready')->call('confirmRefund')->assertSee('Reembolso registrado.');
+    app(ReturnOrder::class)->items($order->fresh(), $other, 'Outro', [$c->id => 1]);
+
+    $message = 'O valor a devolver mudou enquanto esta tela estava aberta: outro reembolso ou devolução foi registrado.';
+    $stale->call('refund')->assertNotDispatched('refund-ready')->assertSee($message)
+        ->assertSet('refundAmount', '0,01');
+
+    // Calling the confirmation straight from a stale screen is refused too.
+    $older = Livewire::actingAs($this->admin)->test(OrderPanel::class, ['order' => $order->fresh()]);
+    app(RegisterRefund::class)->handle($order->fresh(), $other, Money::fromCents(1));
+    $older->set('refundAmount', '0,01')->call('confirmRefund')->assertSee($message);
+
+    expect($order->payment()->sole()->refunded_cents)->toBe(949 + 1);
+});
+
+it('checks under the lock that the refund was asked on the order as it is now', function () {
+    [$order, [$a, $b, $c]] = deliveredOrderOfThree();
+    $order = app(ReturnOrder::class)->items($order, $this->admin, 'Um', [$a->id => 1]);
+    $seen = ['refunded_cents' => 0, 'returns' => 1];
+
+    app(ReturnOrder::class)->items($order->fresh(), $this->admin, 'Outro', [$c->id => 1]);
+
+    expect(fn () => app(RegisterRefund::class)->handle($order->fresh(), $this->admin, Money::fromCents(949), $seen))
+        ->toThrow(RefundNotDue::class, 'O valor a devolver mudou');
+    expect((int) $order->payment()->sole()->refunded_cents)->toBe(0); // null until the first refund
+
+    app(RegisterRefund::class)->handle($order->fresh(), $this->admin, Money::fromCents(1), ['refunded_cents' => 0, 'returns' => 2]);
+
+    // Only the refunded amount changed since the screen: refused as well.
+    expect(fn () => app(RegisterRefund::class)->handle($order->fresh(), $this->admin, Money::fromCents(949), ['refunded_cents' => 0, 'returns' => 2]))
+        ->toThrow(RefundNotDue::class, 'O valor a devolver mudou');
+    expect($order->payment()->sole()->refunded_cents)->toBe(1);
 });
 
 it('reads the orders returned before the returns were itemized as returned whole', function () {
@@ -295,7 +361,7 @@ it('records a partial return from the panel, item by item, validating before ask
         ->set("returnDamaged.{$b->id}", false)
         ->call('registerReturn')
         ->assertHasNoErrors()
-        ->assertDispatched('return-ready');
+        ->assertDispatched('return-ready', items: "Voltam: 2 × {$b->product_name}.");
 
     expect($order->fresh()->status)->toBe(OrderStatus::Delivered);
 

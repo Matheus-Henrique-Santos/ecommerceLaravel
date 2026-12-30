@@ -20,11 +20,17 @@ use Illuminate\Support\Facades\DB;
 final class RegisterRefund
 {
     /**
-     * @throws RefundNotDue when nothing was received, the order is still valid or it was already refunded
+     * $seen is what the admin's screen showed (cents refunded so far, returns recorded): a refund
+     * or a return recorded after that changed the amount due, and the same R$ 100,00 confirmed
+     * on a screen drawn before another admin refunded it would be given back twice.
+     *
+     * @param  array{refunded_cents: int, returns: int}|null  $seen
+     *
+     * @throws RefundNotDue when nothing was received, the order is still valid, it was already refunded or it changed after $seen
      */
-    public function handle(Order $order, User $admin, Money $amount): Payment
+    public function handle(Order $order, User $admin, Money $amount, ?array $seen = null): Payment
     {
-        return DB::transaction(function () use ($order, $admin, $amount): Payment {
+        return DB::transaction(function () use ($order, $admin, $amount, $seen): Payment {
             // Same order of locks as HandlePaymentNotification: payment, then order.
             $payment = Payment::query()->where('order_id', $order->id)->lockForUpdate()->first();
 
@@ -33,6 +39,11 @@ final class RegisterRefund
 
             if ($payment === null || ! $locked->setRelation('payment', $payment)->isRefundPending()) {
                 throw new RefundNotDue;
+            }
+
+            // Returns take the same order lock, so neither can be recorded between this check and the save.
+            if ($seen !== null && ($seen['refunded_cents'] !== (int) $payment->refunded_cents || $seen['returns'] !== $locked->returns()->count())) {
+                throw RefundNotDue::changedMeanwhile();
             }
 
             $payment->forceFill([
