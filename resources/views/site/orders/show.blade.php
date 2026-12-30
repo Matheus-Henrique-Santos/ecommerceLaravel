@@ -45,7 +45,12 @@
                 <p>Ainda com você: {{ $unitsLeft }} {{ $unitsLeft > 1 ? 'unidades' : 'unidade' }}.</p>
             @endif
             @if ((int) $order->payment?->refunded_cents > 0)
-                <p>Já reembolsado: <strong>{{ \App\ValueObjects\Money::fromCents((int) $order->payment->refunded_cents)->format() }}</strong>{{ $order->payment->refunded_at ? ' (reembolso mais recente em '.\App\Models\Order::localTime($order->payment->refunded_at).')' : '' }}.</p>
+                <p>Já reembolsado: <strong>{{ \App\ValueObjects\Money::fromCents((int) $order->payment->refunded_cents)->format() }}</strong>.</p>
+                <ul class="order-refunds">
+                    @foreach ($order->payment->refunds as $refund)
+                        <li>{{ \App\Models\Order::localTime($refund->created_at) }} · {{ $refund->amount()->format() }}</li>
+                    @endforeach
+                </ul>
             @endif
         </section>
     @endif

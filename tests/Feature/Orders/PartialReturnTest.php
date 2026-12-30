@@ -18,8 +18,10 @@ use App\Orders\ReturnValue;
 use App\Payments\RefundNotDue;
 use App\Payments\RegisterRefund;
 use App\ValueObjects\Money;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Schema;
 use Laravel\Sanctum\Sanctum;
 use Livewire\Livewire;
 
@@ -175,7 +177,7 @@ it('lists each return of an order returned in parts to the customer, with the un
         'Itens no valor de R$ 3,16', '1 × '.$b->product_name,
         'Itens no valor de R$ 3,17', '1 × '.$b->product_name, '1 × '.$c->product_name,
         'Ainda com você: 2 unidades.',
-        'Já reembolsado:', 'R$ 3,16', '(reembolso mais recente em '.Order::localTime(now()).')',
+        'Já reembolsado:', 'R$ 3,16', Order::localTime(now()).' · R$ 3,16',
     ]);
 
     $returnOrder->items($order->fresh(), $this->admin, 'O resto', null);
@@ -441,3 +443,91 @@ it('records a partial return from the panel, item by item, validating before ask
     expect(collect($api->json('data.items'))->pluck('returned_quantity', 'sku')->sortKeys()->all())
         ->toBe(collect([$a->sku => 0, $b->sku => 2, $c->sku => 0])->sortKeys()->all());
 });
+
+it('keeps each refund apart, adding up to the total refunded, with who recorded it and when', function () {
+    $this->freezeTime();
+    [$order, [$a, $b]] = deliveredOrderOfThree();
+    $other = User::factory()->admin()->create(['name' => 'Bia Financeiro']);
+    $returnOrder = app(ReturnOrder::class);
+
+    $order = $returnOrder->items($order, $this->admin, 'Um', [$a->id => 1]);
+    app(RegisterRefund::class)->handle($order->fresh(), $this->admin, Money::fromCents(949));
+    $first = now()->toImmutable();
+
+    $this->travel(2)->days();
+    $order = $returnOrder->items($order->fresh(), $this->admin, 'Outro', [$b->id => 1]);
+    app(RegisterRefund::class)->handle($order->fresh(), $other, Money::fromCents(316));
+
+    $payment = $order->payment()->sole();
+    $refunds = $payment->refunds()->get();
+    expect($refunds)->toHaveCount(2)
+        ->and($refunds->pluck('refunded_cents')->all())->toBe([949, 316])
+        ->and($refunds->sum('refunded_cents'))->toBe($payment->refunded_cents)
+        ->and($refunds->pluck('refunded_by')->all())->toBe([$this->admin->id, $other->id])
+        ->and($refunds[0]->created_at->equalTo($first))->toBeTrue()
+        ->and($refunds[1]->created_at->equalTo(now()))->toBeTrue();
+
+    // The panel lists both, and who recorded each; the customer sees both, without who.
+    Livewire::actingAs($this->admin)->test(OrderPanel::class, ['order' => $order->fresh()])
+        ->assertSeeInOrder([
+            'Reembolsos',
+            Order::localTime($first).' · R$ 9,49, registrado por '.$this->admin->name,
+            Order::localTime(now()).' · R$ 3,16, registrado por Bia Financeiro',
+            'Total reembolsado', 'R$ 12,65',
+        ]);
+    $this->actingAs($order->user)->get(route('orders.show', $order))->assertOk()
+        ->assertSeeInOrder(['Já reembolsado:', 'R$ 12,65', Order::localTime($first).' · R$ 9,49', Order::localTime(now()).' · R$ 3,16'])
+        ->assertDontSee('Bia Financeiro');
+
+    // And so does the API, oldest first.
+    Sanctum::actingAs($order->user);
+    $this->getJson(route('api.v1.orders.show', $order->number))->assertOk()
+        ->assertJsonPath('data.payment.refunded', ['cents' => 1265, 'formatted' => 'R$ 12,65'])
+        ->assertJsonPath('data.payment.refunds.0.amount.cents', 949)
+        ->assertJsonPath('data.payment.refunds.0.refunded_at', $first->toIso8601String())
+        ->assertJsonPath('data.payment.refunds.1.amount.cents', 316);
+    $this->getJson(route('api.v1.orders.index'))->assertOk()
+        ->assertJsonPath('data.0.payment.refunds.1.amount.cents', 316);
+});
+
+it('shows a single refund as one line on the panel and no refunds on a payment never refunded', function () {
+    [$order] = deliveredOrderOfThree();
+    Sanctum::actingAs($order->user);
+    $this->getJson(route('api.v1.orders.show', $order->number))->assertOk()
+        ->assertJsonPath('data.payment.refunded.cents', 0)
+        ->assertJsonPath('data.payment.refunds', []);
+
+    $order = app(ReturnOrder::class)->items($order, $this->admin, 'Tudo', null);
+    app(RegisterRefund::class)->handle($order->fresh(), $this->admin, Money::fromCents(1899));
+
+    Livewire::actingAs($this->admin)->test(OrderPanel::class, ['order' => $order->fresh()])
+        ->assertSee('Reembolsado em')
+        ->assertSee('(R$ 18,99), registrado por '.$this->admin->name)
+        ->assertDontSee('Total reembolsado');
+    expect($order->payment()->sole()->refunds()->sole()->refunded_cents)->toBe(1899);
+});
+
+it('turns each refund recorded before the history into one entry with its total, date and admin', function () {
+    $migration = require database_path('migrations/2026_12_30_000002_create_payment_refunds_table.php');
+    $migration->down();
+
+    [$order] = deliveredOrderOfThree();
+    $order->payment->forceFill([
+        'refunded_cents' => 1899, 'refunded_at' => '2026-12-20 10:00:00', 'refunded_by' => $this->admin->id,
+    ])->save();
+    [$untouched] = deliveredOrderOfThree();
+
+    $migration->up();
+
+    $refund = $order->payment()->sole()->refunds()->sole();
+    expect($refund->refunded_cents)->toBe(1899)
+        ->and($refund->refunded_by)->toBe($this->admin->id)
+        ->and($refund->created_at->equalTo($order->payment->refunded_at))->toBeTrue()
+        ->and($untouched->payment()->sole()->refunds()->exists())->toBeFalse();
+});
+
+it('keeps each refund as bigint, like every other amount column', function () {
+    $type = collect(Schema::getColumns('payment_refunds'))->firstWhere('name', 'refunded_cents')['type_name'];
+
+    expect($type)->toBe('int8');
+})->skip(fn () => DB::connection()->getDriverName() !== 'pgsql', 'SQLite has a single integer type');

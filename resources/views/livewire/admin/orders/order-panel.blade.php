@@ -181,11 +181,25 @@
                     @if ($payment->paid_at)
                         Pago em {{ Order::localTime($payment->paid_at) }}<br>
                     @endif
-                    @if ($payment->refunded_at)
-                        Reembolsado em {{ Order::localTime($payment->refunded_at) }}{{ $payment->refunded_cents === null ? '' : ' ('.\App\ValueObjects\Money::fromCents($payment->refunded_cents)->format().')' }}{{ $payment->refundedBy ? ', registrado por '.$payment->refundedBy->name : '' }}<br>
+                    @if ($payment->refunds->count() === 1)
+                        @php($refund = $payment->refunds->first())
+                        Reembolsado em {{ Order::localTime($refund->created_at) }} ({{ $refund->amount()->format() }}){{ $refund->refundedBy ? ', registrado por '.$refund->refundedBy->name : '' }}<br>
+                    @elseif ($payment->refunds->isEmpty() && $payment->refunded_at)
+                        {{-- Refunded before amounts were recorded: only the date and the admin are known. --}}
+                        Reembolsado em {{ Order::localTime($payment->refunded_at) }}{{ $payment->refundedBy ? ', registrado por '.$payment->refundedBy->name : '' }}<br>
                     @endif
                     <span class="product-sku">{{ $payment->reference }}</span>
                 </p>
+                {{-- Refunds of the returns of an order returned in parts: each one, then the total. --}}
+                @if ($payment->refunds->count() > 1)
+                    <h3>Reembolsos</h3>
+                    <ol class="order-refunds">
+                        @foreach ($payment->refunds as $refund)
+                            <li>{{ Order::localTime($refund->created_at) }} · {{ $refund->amount()->format() }}{{ $refund->refundedBy ? ', registrado por '.$refund->refundedBy->name : '' }}</li>
+                        @endforeach
+                    </ol>
+                    <p>Total reembolsado <strong>{{ \App\ValueObjects\Money::fromCents((int) $payment->refunded_cents)->format() }}</strong></p>
+                @endif
             @else
                 <p>{{ $order->total()->isZero() ? 'Sem cobrança: o cupom cobriu o valor todo.' : 'Cobrança ainda não gerada.' }}</p>
             @endif

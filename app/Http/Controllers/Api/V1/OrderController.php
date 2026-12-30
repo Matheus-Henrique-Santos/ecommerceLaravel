@@ -21,7 +21,7 @@ class OrderController extends Controller
         $orders = $request->user()
             ->orders()
             ->withCount('items')
-            ->with('payment')
+            ->with('payment.refunds')
             ->latest('placed_at')
             ->latest('id')
             ->paginate(self::PER_PAGE);
@@ -33,7 +33,7 @@ class OrderController extends Controller
     {
         $order = $request->user()
             ->orders()
-            ->with(['items', 'payment'])
+            ->with(['items', 'payment.refunds'])
             ->where('number', $number)
             ->firstOrFail();
 
