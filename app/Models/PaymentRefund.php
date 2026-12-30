@@ -11,6 +11,8 @@ use Illuminate\Support\Carbon;
  * One refund given back to the customer. Created only by App\Payments\RegisterRefund, in the same
  * transaction that adds it to payments.refunded_cents, so the entries of a payment add up to it.
  *
+ * @property int $refunded_cents
+ * @property int|null $refunded_by
  * @property Carbon $created_at
  */
 class PaymentRefund extends Model

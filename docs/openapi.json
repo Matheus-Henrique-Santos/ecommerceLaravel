@@ -755,7 +755,7 @@
           },
           "refunded": {
             "$ref": "#/components/schemas/Money",
-            "description": "Total devolvido ao cliente até agora (soma de refunds)."
+            "description": "Total devolvido ao cliente até agora (soma de refunds). Reembolsos anteriores ao registro de valores aparecem com status refunded, total 0 e sem lançamentos."
           },
           "refunds": {
             "type": "array",

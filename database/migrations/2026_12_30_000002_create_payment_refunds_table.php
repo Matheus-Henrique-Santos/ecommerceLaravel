@@ -14,7 +14,8 @@ return new class extends Migration
      * be told apart. Bigint, like every other amount column.
      *
      * Refunds recorded before this become one entry each, with the total, the date and the admin
-     * the payment kept.
+     * the payment kept. Those refunded before the amounts were recorded (refunded_cents null) get
+     * none: their amount is unknown. down() and up() again merge the entries of a payment into one.
      */
     public function up(): void
     {

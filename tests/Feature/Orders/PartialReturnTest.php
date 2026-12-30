@@ -445,14 +445,14 @@ it('records a partial return from the panel, item by item, validating before ask
 });
 
 it('keeps each refund apart, adding up to the total refunded, with who recorded it and when', function () {
-    $this->freezeTime();
+    $this->freezeSecond(); // dates are stored to the second
     [$order, [$a, $b]] = deliveredOrderOfThree();
     $other = User::factory()->admin()->create(['name' => 'Bia Financeiro']);
     $returnOrder = app(ReturnOrder::class);
 
     $order = $returnOrder->items($order, $this->admin, 'Um', [$a->id => 1]);
     app(RegisterRefund::class)->handle($order->fresh(), $this->admin, Money::fromCents(949));
-    $first = now()->toImmutable();
+    $first = now()->copy();
 
     $this->travel(2)->days();
     $order = $returnOrder->items($order->fresh(), $this->admin, 'Outro', [$b->id => 1]);
